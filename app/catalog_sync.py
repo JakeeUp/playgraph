@@ -13,10 +13,12 @@ from pathlib import Path
 
 from arq import create_pool
 from arq.connections import RedisSettings
+from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
-from app.cache import CATALOG, REVIEWS, invalidate
+from app.catalog_moderation import invalidate_discovery, scan_batch
+from app.catalog_policy import apply_policy
 from app.config import settings
 from app.database import SessionLocal
 from app.igdb_catalog import _propose, apply_metadata
@@ -91,11 +93,13 @@ def exclude_known(db, igdb_ids) -> int:
         chunk = ids[start:start + 500]
         games = (db.query(Game).join(GameExternalId)
                  .filter(GameExternalId.provider == "igdb",
-                         GameExternalId.external_id.in_(chunk),
-                         Game.excluded.is_(False)).all())
+                         GameExternalId.external_id.in_(chunk)).all())
         for game in games:
-            game.excluded = True
-            changed += 1
+            was_hidden = game.excluded
+            game.moderation_source = "igdb_restricted"
+            if game.moderation_override != "allow":
+                game.excluded = True
+                changed += not was_hidden
     return changed
 
 
@@ -114,7 +118,7 @@ def hide_restricted_summaries(db, after_id: int, limit: int = 500):
 
 
 def _next_phase(phase: str) -> str:
-    order = ("theme", "digb", "eroge", "summary", "done")
+    order = ("theme", *sorted(igdb.EXCLUDED_KEYWORD_SLUGS), "metadata", "summary", "done")
     try:
         return order[order.index(phase) + 1]
     except (ValueError, IndexError):
@@ -171,11 +175,10 @@ async def sync_igdb_catalog(ctx) -> dict:
                     for name, count in changes.items():
                         stats[name] += count
                     stats["pages"] += 1
-                    await invalidate(store, CATALOG)
-                    await invalidate(store, REVIEWS)
+                    await invalidate_discovery(store)
                     if page["complete"]:
                         break
-        except (igdb.IGDBError, SQLAlchemyError) as error:
+        except (igdb.IGDBError, SQLAlchemyError, RedisError, OSError) as error:
             db.rollback()
             logger.warning("Catalog batch deferred: %s", type(error).__name__)
             return {"status": "retry", **stats}
@@ -197,9 +200,15 @@ async def exclude_restricted_catalog(ctx) -> dict:
             state = CatalogRestrictionState(id=1)
             db.add(state)
             db.commit()
-        if state.phase == "done":
-            return {"status": "current"}
         try:
+            if not has_disk_space(db):
+                return {"status": "storage_low", **stats}
+            audit = scan_batch(db, limit=RESTRICT_PAGES * 500, apply=True)
+            db.commit()
+            if audit["scanned"]:
+                await invalidate_discovery(store)
+            if state.phase == "done":
+                return {"status": "current", "audit": audit}
             if state.phase == "summary":
                 for _ in range(RESTRICT_PAGES):
                     after, changed, complete = hide_restricted_summaries(db, state.after_id)
@@ -215,7 +224,7 @@ async def exclude_restricted_catalog(ctx) -> dict:
             else:
                 async with igdb.IGDBClient(store=store) as client:
                     keyword_id = None
-                    if state.phase in ("digb", "eroge"):
+                    if state.phase in igdb.EXCLUDED_KEYWORD_SLUGS:
                         keyword_id = (await client.keyword_ids([state.phase])).get(state.phase)
                         if keyword_id is None:
                             state.phase = _next_phase(state.phase)
@@ -223,12 +232,29 @@ async def exclude_restricted_catalog(ctx) -> dict:
                             db.commit()
                             return {"status": "ok", "phase": state.phase, **stats}
                     for _ in range(RESTRICT_PAGES):
-                        if state.phase == "theme":
+                        if not has_disk_space(db):
+                            db.rollback()
+                            return {"status": "storage_low", **stats}
+                        if state.phase == "metadata":
+                            page = await client.catalog_page(after_id=state.after_id,
+                                updated_after=0, window_end=int(time.time()) - 120)
+                            stats["excluded"] += exclude_known(db, page.get("excluded_ids") or [])
+                            details = {str(row["igdb_id"]): row for row in page["games"]}
+                            mapped = (db.query(Game, GameExternalId.external_id).join(GameExternalId)
+                                      .filter(GameExternalId.provider == "igdb", GameExternalId.external_id.in_(list(details)))
+                                      .options(selectinload(Game.platforms)).all())
+                            for game, identity in mapped:
+                                was_hidden = game.excluded
+                                apply_metadata(db, game, details[identity])
+                                apply_policy(game)
+                                stats["excluded"] += game.excluded and not was_hidden
+                        elif state.phase == "theme":
                             page = await client.restriction_page(after_id=state.after_id,
                                 theme_id=igdb.EROTIC_THEME_ID)
                         else:
                             page = await client.restriction_page(after_id=state.after_id, keyword_id=keyword_id)
-                        stats["excluded"] += exclude_known(db, page["ids"])
+                        if state.phase != "metadata":
+                            stats["excluded"] += exclude_known(db, page["ids"])
                         stats["pages"] += 1
                         state.after_id = page["after_id"]
                         if page["complete"]:
@@ -237,8 +263,8 @@ async def exclude_restricted_catalog(ctx) -> dict:
                             break
                     db.commit()
             if stats["excluded"]:
-                await invalidate(store, CATALOG)
-        except (igdb.IGDBError, SQLAlchemyError) as error:
+                await invalidate_discovery(store)
+        except (igdb.IGDBError, SQLAlchemyError, RedisError, OSError) as error:
             db.rollback()
             logger.warning("Restriction batch deferred: %s", type(error).__name__)
             return {"status": "retry", **stats}

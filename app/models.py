@@ -19,12 +19,15 @@ from sqlalchemy import (
     exists,
     false,
     func,
+    inspect,
     select,
     text,
 )
-from sqlalchemy.orm import column_property, deferred, relationship
+from sqlalchemy.orm import Session, column_property, deferred, relationship
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.content import content_kind as classify_content
+from app.catalog_policy import apply_policy
 from app.database import Base
 
 
@@ -153,6 +156,8 @@ class Game(Base):
         # Public browse filters this flag on every page. It has to live in the
         # index or the first load walks every summary.
         Index("ix_games_public_catalog", "content_kind", "excluded", "name", "id"),
+        Index("ix_games_policy_audit", "policy_version", "id"),
+        Index("ix_games_moderation_queue", "moderation_status", "id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -172,9 +177,16 @@ class Game(Base):
     added_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     added_at = Column(DateTime(timezone=True), nullable=True)
     # Public browse, search, and the public game page skip these. A player's
-    # own library is not filtered. Set from IGDB's erotic theme, the eroge and
-    # digb keywords, or IGDB's restricted-page sentence.
+    # own library is not filtered. Provider restrictions and unresolved policy
+    # matches stay hidden unless an operator explicitly allows the game.
     excluded = Column(Boolean, nullable=False, default=False, server_default=false())
+    moderation_status = Column(String, nullable=False, default="unreviewed", server_default="unreviewed")
+    moderation_reason = Column(Text, nullable=True)
+    moderation_source = Column(String, nullable=True)
+    moderation_override = Column(String, nullable=True)
+    moderation_note = Column(Text, nullable=True)
+    moderation_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    policy_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     @property
     def catalog_source(self):
@@ -269,11 +281,38 @@ class GameExternalId(Base):
 @event.listens_for(Game, "before_update")
 def _classify_game(_mapper, _connection, game):
     game.content_kind = classify_content(game.steam_appid, game.genres)
-    # Same sentence IGDB leaves on a restricted page. app.services.igdb
-    # keeps the constant; this stays local so model import does not pull the client.
-    summary = game.summary
-    if isinstance(summary, str) and "violates our content policy" in summary.casefold():
-        game.excluded = True
+    apply_policy(game)
+
+
+@event.listens_for(Session, "before_flush")
+def _keep_current_moderation(session, _context, _instances):
+    games = {game.id: game for game in session.dirty if isinstance(game, Game) and game.id is not None}
+    if not games:
+        return
+    connection = session.connection()
+    # A stale importer must not undo a decision committed after it loaded the game.
+    if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+    rows = connection.execute(select(Game.id, Game.moderation_override, Game.moderation_source,
+                                     Game.excluded, Game.moderation_status, Game.moderation_reason, Game.policy_version,
+                                     Game.name, Game.summary, Game.steam_appid, Game.genres)
+                              .where(Game.id.in_(sorted(games))).order_by(Game.id).with_for_update())
+    for game_id, override, source, excluded, status, reason, version, name, summary, appid, genres in rows:
+        game = games[game_id]
+        state = inspect(game)
+        for field, value in (("excluded", excluded), ("moderation_status", status),
+                            ("moderation_reason", reason), ("policy_version", version)):
+            set_committed_value(game, field, value)
+        for field, value in (("name", name), ("summary", summary), ("steam_appid", appid), ("genres", genres)):
+            if not state.attrs[field].history.has_changes():
+                set_committed_value(game, field, value)
+        if not state.attrs.moderation_override.history.has_changes():
+            set_committed_value(game, "moderation_override", override)
+        if not state.attrs.moderation_source.history.has_changes():
+            set_committed_value(game, "moderation_source", source)
+        elif source and (not game.moderation_source or (
+                not source.startswith("review:") and game.moderation_source.startswith("review:"))):
+            game.moderation_source = source
 
 
 class PlaytimeSnapshot(Base):
