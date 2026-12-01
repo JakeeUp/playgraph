@@ -17,8 +17,9 @@ from app.visibility import blocked_either_way, for_viewer, not_hidden
 router = APIRouter(tags=["reviews"])
 
 
-def _require_game(db: Session, game_id: int) -> None:
-    if db.get(Game, game_id) is None:
+def _require_game(db: Session, game_id: int, *, public=True) -> None:
+    game = db.get(Game, game_id)
+    if game is None or (public and game.excluded):
         raise HTTPException(status_code=404, detail="Game not found")
 
 
@@ -56,7 +57,7 @@ def own_review(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    _require_game(db, game_id)
+    _require_game(db, game_id, public=False)
     return (
         db.query(Review).options(joinedload(Review.user))
         .filter_by(game_id=game_id, user_id=user.id).first()
@@ -182,7 +183,8 @@ def create_comment(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    review = db.query(Review.id, Review.user_id).filter_by(id=review_id).with_for_update().first()
+    review = (db.query(Review.id, Review.user_id).join(Game, Game.id == Review.game_id)
+              .filter(Review.id == review_id, Game.excluded.is_(False)).with_for_update().first())
     # A block either way makes the review look missing, so the reply is the
     # same 404 as a review that does not exist.
     if review is None or blocked_either_way(db, user.id, review.user_id):
@@ -215,7 +217,7 @@ async def list_comments(
 ):
     def load(viewer_id):
         review = db.get(Review, review_id)
-        if review is None or (viewer_id is not None and blocked_either_way(db, viewer_id, review.user_id)):
+        if review is None or review.game.excluded or (viewer_id is not None and blocked_either_way(db, viewer_id, review.user_id)):
             raise HTTPException(status_code=404, detail="Review not found")
         query = db.query(Comment).options(joinedload(Comment.user)).filter_by(review_id=review_id)
         if viewer_id is not None:

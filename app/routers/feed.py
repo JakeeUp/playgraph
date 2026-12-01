@@ -28,7 +28,7 @@ def _utc(moment: datetime) -> datetime:
 def _query(db: Session, q: str):
     # The join that filters on the game also fills Review.game; joinedload
     # would join games a second time just to load the same row.
-    query = db.query(Review).join(Review.game).filter(Game.content_kind == "game")
+    query = db.query(Review).join(Review.game).filter(Game.content_kind == "game", Game.excluded.is_(False))
     if q := q.strip():
         query = query.filter(Game.name.icontains(q, autoescape=True))
     return query.options(joinedload(Review.user), contains_eager(Review.game))
@@ -92,7 +92,7 @@ def _popular_reposts(db: Session, user: User, anchor: int, q: str) -> list[Repos
              .options(joinedload(Repost.user),
                       joinedload(Repost.review).joinedload(Review.user),
                       joinedload(Repost.review).joinedload(Review.game))
-             .filter(Review.id <= anchor, Game.content_kind == "game",
+             .filter(Review.id <= anchor, Game.content_kind == "game", Game.excluded.is_(False),
                      Repost.user_id != user.id, Review.user_id != user.id,
                      not_hidden(Repost.user_id, user.id), not_hidden(Review.user_id, user.id),
                      reposter_reachable(user.id),
@@ -198,8 +198,7 @@ def for_you(limit: int = Query(20, ge=1, le=50), offset: int = Query(0, ge=0, le
 async def review_thread(review_id: ResourceId, request: Request, db: Session = Depends(get_db),
                         viewer: User | None = Depends(get_optional_user)):
     def load(viewer_id):
-        query = (db.query(Review).options(joinedload(Review.user), joinedload(Review.game))
-                 .filter(Review.id == review_id))
+        query = _query(db, "").filter(Review.id == review_id)
         if viewer_id is not None:
             # A blocked author's review reads as missing, never as "blocked".
             query = query.filter(not_hidden(Review.user_id, viewer_id))

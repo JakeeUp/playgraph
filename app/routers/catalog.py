@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from fastapi.encoders import jsonable_encoder
 
 from app.cache import CATALOG, cached, invalidate
+from app.catalog_policy import classify
 from app.config import settings
 from app.database import get_db
 from app.deps import get_current_user, get_optional_user
@@ -69,7 +70,7 @@ async def search_games(request: Request, q: str = Query(..., min_length=2, max_l
     if user is None:
         return result
     await rate_limit(request, "igdb-search", str(user.id), 20, 60)
-    key = state_key("igdb-search-v1", f"{text}:{platform}")
+    key = state_key("igdb-search-v2", f"{text}:{platform}")
     data = await redis_call(request, "get", key)
     rows = json.loads(data) if data else None
     if rows is None:
@@ -81,6 +82,11 @@ async def search_games(request: Request, q: str = Query(..., min_length=2, max_l
         await redis_call(request, "set", key, json.dumps(jsonable_encoder(rows)), ex=86400)
     owners = dict(db.query(GameExternalId.external_id, GameExternalId.game_id).filter(
         GameExternalId.provider == "igdb", GameExternalId.external_id.in_([str(row["igdb_id"]) for row in rows])))
+    hidden = {game.id for game in db.query(Game.id).filter(Game.id.in_(list(owners.values())), Game.excluded.is_(True))}
+    allowed = {game.id for game in db.query(Game.id).filter(Game.id.in_(list(owners.values())), Game.moderation_override == "allow")}
+    rows = [row for row in rows if owners.get(str(row["igdb_id"])) not in hidden
+            and (owners.get(str(row["igdb_id"])) in allowed
+                 or classify(row["name"], row.get("summary"), row.get("moderation_source") or ("igdb_restricted" if row.get("excluded") else None))[0] == "clear")]
     result["external"] = [{"igdb_id": row["igdb_id"], "name": row["name"],
         "first_release_date": row["first_release_date"], "cover_url": cover_url(row["cover_image_id"]),
         "platforms": row["platforms"], "game_id": owners.get(str(row["igdb_id"]))} for row in rows]
@@ -103,6 +109,8 @@ async def import_game(body: GameImport, request: Request, user: User = Depends(g
         raise provider_failure(error) from None
     if details is None:
         raise HTTPException(status_code=404, detail="No eligible game found. DLC and editions cannot be added.")
+    if classify(details["name"], details.get("summary"), details.get("moderation_source") or ("igdb_restricted" if details.get("excluded") else None))[0] != "clear":
+        raise HTTPException(status_code=404, detail="No eligible game found.")
     game = Game(name=details["name"], added_by_user_id=user.id, added_at=utcnow())
     db.add(game)
     apply_metadata(db, game, details)
@@ -114,6 +122,8 @@ async def import_game(body: GameImport, request: Request, user: User = Depends(g
         game = imported(db, body.igdb_id)
         if game is None:
             raise
+        if game.excluded:
+            raise HTTPException(status_code=404, detail="No eligible game found.") from None
     await invalidate(app_store(request), CATALOG)
     return game
 
