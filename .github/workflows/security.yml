@@ -24,7 +24,7 @@ jobs:
       - run: python -m pip check
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest e2e -q -m "not backend"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: browser-failures
@@ -71,7 +71,7 @@ jobs:
           E2E_DATABASE_URL: postgresql+psycopg://postgres:ci-only@localhost:5432/playgraph_e2e_test
           E2E_REDIS_URL: redis://localhost:6379/0
           PGTZ: EST5
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: backend-browser-failures
@@ -101,7 +101,7 @@ jobs:
       - run: python -m pip install -r requirements.lock -r requirements-loadtest.txt
       - run: python -m pip check
       - run: python loadtest/ci_check.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: performance-results
@@ -145,7 +145,7 @@ jobs:
       - run: python -m pip install -r requirements-dev.lock
       - run: python -m pip check
       - run: python -m pytest -q --cov=app --cov-report=term-missing --cov-report=xml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: sqlite-coverage
