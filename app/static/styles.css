@@ -624,6 +624,16 @@ select option { background:var(--surface); color:var(--ink); }
 
 /* ============================ RESPONSIVE ============================ */
 
+@media (min-width:1280px) {
+  /* Letterboxd keeps the name and links together, then leaves the open
+     space before a compact search and the account controls. */
+  .topbar-inner { max-width:none; min-height:72px; padding:12px 32px; gap:24px; }
+  .topbar-inner > .brand { margin-right:8px; }
+  .topnav { gap:28px; margin-left:0; }
+  .topbar-inner > .search { flex:0 0 auto; width:max-content; max-width:20rem; margin-left:auto; }
+  .topbar-inner > .search input { flex:0 0 auto; width:auto; min-width:12.5rem; }
+}
+
 @media (max-width:1100px) {
   .account-name { display:none; }
   .topbar-inner { gap:var(--s-5); }
