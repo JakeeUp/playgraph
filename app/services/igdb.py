@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 
 import httpx
 from redis.exceptions import RedisError
+from app.catalog_policy import ADULT_KEYWORDS, classify
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # nosec B105 - a URL, not a secret
 API_BASE = "https://api.igdb.com/v4"
@@ -50,18 +51,19 @@ SOURCE_STEAM = "Steam"
 SOURCE_PLAYSTATION_STORE = "PlayStation Store US"
 
 GAME_FIELDS = ("name,slug,summary,first_release_date,cover.image_id,genres.name,"
-               "platforms.slug,platforms.name,platforms.abbreviation,artworks.image_id,screenshots.image_id")
+               "platforms.slug,platforms.name,platforms.abbreviation,artworks.image_id,screenshots.image_id,themes,keywords.slug")
 # Checked against /game_types on 2026-11-16. Names avoid depending on enum IDs.
 IMPORT_TYPES = ("Main Game", "Remake", "Remaster", "Expanded Game", "Port")
-IMPORT_FIELDS = GAME_FIELDS + ",game_type.type,version_parent,themes,keywords.slug"
+IMPORT_FIELDS = GAME_FIELDS + ",game_type.type,version_parent"
 # IGDB's documented erotic theme. Backloggd hides that theme and the eroge
 # keyword from browse, and leaves out pages IGDB restricts with the digb keyword.
 EROTIC_THEME_ID = 42
-EXCLUDED_KEYWORD_SLUGS = frozenset({"digb", "eroge"})
+EXCLUDED_KEYWORD_SLUGS = ADULT_KEYWORDS
 RESTRICTED_SUMMARY = "violates our content policy"
-IMPORT_WHERE = ('version_parent = null & game_type.type = ('
+CATALOG_WHERE = ('version_parent = null & game_type.type = ('
                 + ','.join(f'"{name}"' for name in IMPORT_TYPES)
-                + f') & themes != ({EROTIC_THEME_ID})')
+                + ')')
+IMPORT_WHERE = CATALOG_WHERE + f' & themes != ({EROTIC_THEME_ID})'
 IMAGE_ID_RE = re.compile(r"[a-z0-9]{1,40}")
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 # Control characters and the Apicalypse string delimiters never reach a query.
@@ -144,6 +146,8 @@ def normalize_game(raw: dict) -> dict | None:
         "name": str(raw["name"]),
         "slug": slug if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None,
         "summary": (str(raw["summary"])[:MAX_SUMMARY] if raw.get("summary") else None),
+        "excluded": _excluded(raw),
+        "moderation_source": _moderation_source(raw),
         "first_release_date": (datetime.fromtimestamp(released, tz=timezone.utc)
                                if isinstance(released, int) and released > 0 else None),
         "cover_image_id": image_id if isinstance(image_id, str) and IMAGE_ID_RE.fullmatch(image_id) else None,
@@ -164,6 +168,15 @@ def _excluded(raw: dict) -> bool:
             return True
     summary = raw.get("summary")
     return isinstance(summary, str) and RESTRICTED_SUMMARY in summary.casefold()
+
+
+def _moderation_source(raw):
+    if _excluded(raw):
+        return "igdb_restricted"
+    slugs = " ".join(str(keyword.get("slug") or "").replace("-", " ")
+                     for keyword in raw.get("keywords") or [] if isinstance(keyword, dict))
+    status, reason = classify(None, slugs)
+    return f"review:{reason}" if status == "review" else None
 
 
 def importable_game(raw: dict) -> dict | None:
@@ -394,7 +407,7 @@ class IGDBClient:
 
     async def catalog_page(self, *, after_id: int, updated_after: int, window_end: int) -> dict:
         rows = await self.query("games", (
-            f"fields {IMPORT_FIELDS},updated_at; where {IMPORT_WHERE} & id > {int(after_id)}"
+            f"fields {IMPORT_FIELDS},updated_at; where {CATALOG_WHERE} & id > {int(after_id)}"
             f" & updated_at >= {int(updated_after)} & updated_at <= {int(window_end)};"
             f" sort id asc; limit {PAGE_LIMIT};"))
         ids = [row.get("id") if isinstance(row, dict) else None for row in rows]

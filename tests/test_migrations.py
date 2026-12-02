@@ -37,6 +37,23 @@ def test_restriction_migration_hides_nothing_until_a_later_pass_and_rolls_back(d
         assert connection.exec_driver_sql("SELECT name FROM games WHERE id=1").scalar() == "Existing"
 
 
+def test_moderation_migration_preserves_existing_exclusions_and_can_roll_back(database, tmp_path):
+    from alembic import command
+    from app.migrations import migration_config
+    with database.begin() as connection:
+        command.upgrade(migration_config(connection), "0018_catalog_restrictions")
+        connection.exec_driver_sql("INSERT INTO games (id, name, excluded) VALUES (1, 'Existing', true)")
+        connection.exec_driver_sql("INSERT INTO catalog_restriction_state (id, phase, after_id) VALUES (1, 'done', 123)")
+    upgrade_database(database, tmp_path / "backups")
+    with database.begin() as connection:
+        row = connection.exec_driver_sql("SELECT excluded, moderation_source, policy_version FROM games WHERE id=1").one()
+        assert row == (True, "legacy_restriction", 0)
+        assert connection.exec_driver_sql("SELECT phase, after_id FROM catalog_restriction_state").one() == ("theme", 0)
+        command.downgrade(migration_config(connection), "0018_catalog_restrictions")
+        assert "policy_version" not in {column["name"] for column in inspect(connection).get_columns("games")}
+        assert connection.exec_driver_sql("SELECT name, excluded FROM games WHERE id=1").one() == ("Existing", True)
+
+
 def test_catalog_sync_migration_keeps_games_and_rolls_back_cleanly(database, tmp_path):
     from alembic import command
     from app.migrations import migration_config

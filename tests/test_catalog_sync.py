@@ -145,6 +145,57 @@ def test_worker_yields_after_its_page_budget(db, setup, monkeypatch):
     assert len(provider.calls) == 3
 
 
+def test_finished_provider_pass_still_audits_unscanned_local_rows(db, setup):
+    from app.catalog_policy import VERSION
+    from app.models import CatalogRestrictionState
+    db.execute(Game.__table__.insert().values(id=91, name="Synthetic old game", summary="A story about racism.", policy_version=0))
+    db.add(CatalogRestrictionState(id=1, phase="done"))
+    db.commit()
+    result = asyncio.run(sync.exclude_restricted_catalog({"redis": setup[1]}))
+    assert result["audit"]["review"] == 1
+    assert db.get(Game, 91).excluded and db.get(Game, 91).policy_version == VERSION
+    assert asyncio.run(sync.exclude_restricted_catalog({"redis": setup[1]}))["audit"]["scanned"] == 0
+
+
+def test_provider_evidence_is_kept_for_quarantine_and_does_not_undo_allow(db):
+    from app.catalog_moderation import decide
+    game = Game(name="Synthetic context review", summary="Fight Nazis.")
+    game.external_ids.append(GameExternalId(provider="igdb", external_id="60"))
+    db.add(game)
+    db.commit()
+    assert sync.exclude_known(db, [60]) == 0
+    db.commit()
+    assert game.moderation_reason == "igdb_restricted"
+    decide(db, game.id, "allow", "Reviewed incorrect provider classification.")
+    db.commit()
+    assert sync.exclude_known(db, [60]) == 0
+    db.commit()
+    assert not game.excluded and game.moderation_override == "allow"
+
+
+def test_provider_audit_reads_old_metadata_without_importing_new_games(db, setup):
+    from app.models import CatalogRestrictionState
+    provider, store, _ = setup
+    provider.rows[0] = igdb.normalize_game({"id": 1, "name": "Synthetic", "keywords": [{"slug": "sexual-assault"}]})
+    game = Game(name="Synthetic old game")
+    game.external_ids.append(GameExternalId(provider="igdb", external_id="1"))
+    db.add_all([game, CatalogRestrictionState(id=1, phase="metadata")])
+    db.commit()
+    game_id = game.id
+    result = asyncio.run(sync.exclude_restricted_catalog({"redis": store}))
+    assert result["phase"] == "summary" and result["excluded"] == 1
+    game = db.get(Game, game_id)
+    assert game.excluded and game.moderation_status == "review"
+    assert game.moderation_reason == "sexual_violence"
+    assert db.query(Game).count() == 1
+
+
+def test_policy_audit_honors_disk_floor(db, setup, monkeypatch):
+    monkeypatch.setattr(sync, "has_disk_space", lambda db: False)
+    result = asyncio.run(sync.exclude_restricted_catalog({"redis": setup[1]}))
+    assert result["status"] == "storage_low" and not setup[0].calls
+
+
 def test_catalog_schedule_coalesces_while_the_single_worker_is_busy(setup):
     from app import worker
     namespace = runpy.run_path(worker.__file__)
@@ -302,9 +353,13 @@ def test_catalog_api_pages_are_filtered_bounded_and_validate_progress():
     body = fake.bodies("games")[0]
     assert "id > 100" in body and "updated_at >= 400" in body and "updated_at <= 600" in body
     assert 'version_parent = null' in body and 'game_type.type' in body
-    assert 'themes != (42)' in body
+    # Delta pages must see newly restricted rows so existing public copies can be hidden.
+    assert 'themes != (42)' not in body
     assert "sort id asc; limit 500" in body
     assert result["complete"] and result["after_id"] == 1942
+    fake.routes["games"] = httpx.Response(200, json=[{**raw, "themes": [42]}])
+    restricted = asyncio.run(client.catalog_page(after_id=100, updated_after=400, window_end=600))
+    assert restricted["games"] == [] and restricted["excluded_ids"] == [1942]
     fake.routes["games"] = httpx.Response(200, json=[raw, raw])
     with pytest.raises(igdb.IGDBError, match="cursor"):
         asyncio.run(client.catalog_page(after_id=100, updated_after=400, window_end=600))

@@ -94,7 +94,7 @@ def _public_games(limit: int) -> list[tuple[int, str]]:
     with SessionLocal() as db:
         rows = (db.query(Game.steam_appid, Game.name)
                 .join(Review, Review.game_id == Game.id).join(User, User.id == Review.user_id)
-                .filter(Game.content_kind == "game", Game.steam_appid.is_not(None), User.profile_visibility == "public")
+                .filter(Game.content_kind == "game", Game.excluded.is_(False), Game.steam_appid.is_not(None), User.profile_visibility == "public")
                 .group_by(Game.id, Game.steam_appid, Game.name)
                 .order_by(func.max(Review.created_at).desc(), Game.id)
                 .limit(limit).all())
@@ -120,6 +120,16 @@ def _timestamp(item: dict) -> float:
         return 0.0
 
 
+def _without_restricted(items):
+    appids = {item["appid"] for item in items if item.get("appid") is not None}
+    if not appids:
+        return items
+    with SessionLocal() as db:
+        hidden = {appid for (appid,) in db.query(Game.steam_appid).filter(
+            Game.steam_appid.in_(appids), Game.excluded.is_(True))}
+    return [item for item in items if item.get("appid") not in hidden]
+
+
 @router.get("/news")
 async def gaming_news(request: Request, offset: int = Query(0, ge=0, le=1000)):
     store = app_store(request)
@@ -132,5 +142,7 @@ async def gaming_news(request: Request, offset: int = Query(0, ge=0, le=1000)):
     cutoff = time.time() - MAX_AGE
     merged = sorted((item for items in results for item in items or [] if _timestamp(item) >= cutoff),
                     key=_timestamp, reverse=True)
+    # Saved provider headlines must not outlive a later moderation decision.
+    merged = await run_in_threadpool(_without_restricted, merged)
     end = offset + PAGE
     return {"items": merged[offset:end], "next": end if end < len(merged) else None}

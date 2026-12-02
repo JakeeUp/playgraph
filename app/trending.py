@@ -57,7 +57,7 @@ def compute_trending(db: Session, now=None) -> dict:
     scores, review_scores, minutes = Counter(), Counter(), Counter()
     reviews = (db.query(Review.id, Review.game_id, Review.created_at, Review.verified_playtime_minutes)
                .join(Game, Game.id == Review.game_id)
-               .filter(Game.content_kind == "game")
+               .filter(Game.content_kind == "game", Game.excluded.is_(False))
                .order_by(Review.created_at.desc(), Review.id.desc()).limit(EVENT_CAP).all())
     for row in reviews:
         weight = event_weight(row.created_at, now)
@@ -67,21 +67,21 @@ def compute_trending(db: Session, now=None) -> dict:
     likes = (db.query(ReviewLike.created_at, Review.id, Review.game_id)
              .join(Review, Review.id == ReviewLike.review_id)
              .join(Game, Game.id == Review.game_id)
-             .filter(Game.content_kind == "game")
+             .filter(Game.content_kind == "game", Game.excluded.is_(False))
              .order_by(ReviewLike.created_at.desc(), ReviewLike.id.desc()).limit(EVENT_CAP).all())
     for created_at, review_id, game_id in likes:
         _apply(scores, review_scores, game_id, review_id, event_weight(created_at, now))
     comments = (db.query(Comment.created_at, Review.id, Review.game_id)
                 .join(Review, Review.id == Comment.review_id)
                 .join(Game, Game.id == Review.game_id)
-                .filter(Game.content_kind == "game")
+                .filter(Game.content_kind == "game", Game.excluded.is_(False))
                 .order_by(Comment.created_at.desc(), Comment.id.desc()).limit(EVENT_CAP).all())
     for created_at, review_id, game_id in comments:
         _apply(scores, review_scores, game_id, review_id, event_weight(created_at, now))
     reposts = (db.query(Repost.created_at, Review.id, Review.game_id)
                .join(Review, Review.id == Repost.review_id)
                .join(Game, Game.id == Review.game_id)
-               .filter(Game.content_kind == "game")
+               .filter(Game.content_kind == "game", Game.excluded.is_(False))
                .order_by(Repost.created_at.desc(), Repost.id.desc()).limit(EVENT_CAP).all())
     for created_at, review_id, game_id in reposts:
         _apply(scores, review_scores, game_id, review_id, event_weight(created_at, now))
@@ -115,7 +115,7 @@ def suggest_accounts(db: Session, viewer: User | None) -> list[dict]:
     recent = (db.query(Review.user_id, Review.created_at)
               .join(User, User.id == Review.user_id)
               .join(Game, Game.id == Review.game_id)
-              .filter(Game.content_kind == "game", User.profile_visibility != "private")
+              .filter(Game.content_kind == "game", Game.excluded.is_(False), User.profile_visibility != "private")
               .order_by(Review.created_at.desc(), Review.id.desc()).limit(EVENT_CAP).all())
     active = {user_id for user_id, created_at in recent if event_weight(created_at, now) > 0}
     if viewer is not None:
@@ -155,13 +155,19 @@ def suggest_accounts(db: Session, viewer: User | None) -> list[dict]:
     } for person in ranked[:SUGGEST_LIMIT]]
 
 
+def _visible_payload(db, payload):
+    ids = {item["game"]["id"] for item in payload["games"] + payload["reviews"]}
+    hidden = {gid for (gid,) in db.query(Game.id).filter(Game.id.in_(ids), Game.excluded.is_(True))} if ids else set()
+    return {key: [item for item in payload[key] if item["game"]["id"] not in hidden] for key in ("games", "reviews")}
+
+
 async def load_trending(store, db: Session) -> dict:
     """The shared blob. Redis when it is fresh, otherwise compute and store it."""
     if store is not None:
         try:
             raw = await store.get(TRENDING_KEY)
             if raw:
-                return json.loads(raw)
+                return _visible_payload(db, json.loads(raw))
         except (RedisError, OSError, ValueError, TypeError, json.JSONDecodeError):
             pass
     payload = jsonable_encoder(compute_trending(db))

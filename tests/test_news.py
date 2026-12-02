@@ -29,7 +29,8 @@ def fresh_news():
 
 
 @pytest.fixture
-def client():
+def client(db, monkeypatch):
+    monkeypatch.setattr(news_router, "SessionLocal", lambda: db)
     app = FastAPI()
     app.include_router(news_router.router)
     return TestClient(app)

@@ -24,7 +24,7 @@ from datetime import timedelta
 from sqlalchemy import or_
 from sqlalchemy.orm import selectinload
 
-from app.cache import CATALOG, invalidate
+from app.catalog_moderation import invalidate_discovery
 from app.config import settings
 from app.database import SessionLocal
 from app.models import Game, GameExternalId, GamePlatform, IgdbMatchCandidate, utcnow
@@ -95,6 +95,9 @@ async def map_store_games(db, client: igdb.IGDBClient, sources: dict[str, int], 
 
 
 def apply_metadata(db, game: Game, details: dict) -> None:
+    source = details.get("moderation_source") or ("igdb_restricted" if details.get("excluded") else None)
+    if source and (not game.moderation_source or not source.startswith("review:")):
+        game.moderation_source = source
     game.summary = details["summary"]
     game.first_release_date = details["first_release_date"]
     game.cover_image_id = details["cover_image_id"]
@@ -164,7 +167,7 @@ async def refresh_igdb_catalog(ctx, force: bool = False) -> dict:
     finally:
         db.close()
     if stats["steam_mapped"] or stats["psn_mapped"] or stats["metadata_refreshed"]:
-        await invalidate(ctx.get("redis"), CATALOG)
+        await invalidate_discovery(ctx.get("redis"))
     logger.info("igdb refresh complete: mapped %d Steam and %d PlayStation games, %d merge proposals, "
                 "%d games refreshed", stats["steam_mapped"], stats["psn_mapped"],
                 stats["steam_proposed"] + stats["psn_proposed"], stats["metadata_refreshed"])

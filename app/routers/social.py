@@ -219,7 +219,7 @@ def _profile(db: Session, viewer: User | None, target: User) -> dict:
         # shortcut: 12 games per status shelf; add paging when full shelves are needed.
         for status in ("playing", "completed", "want_to_play"):
             shelf = (db.query(Game).join(GameStatus, GameStatus.game_id == Game.id)
-                     .filter(GameStatus.user_id == target.id, GameStatus.status == status, Game.content_kind == "game")
+                     .filter(GameStatus.user_id == target.id, GameStatus.status == status, Game.content_kind == "game", Game.excluded.is_(False))
                      .order_by(GameStatus.updated_at.desc(), Game.id).limit(12).all())
             body["room"][status] = [GameOut.model_validate(game) for game in shelf]
         rows = (_query(db, "").filter(Review.user_id == target.id)
@@ -229,10 +229,10 @@ def _profile(db: Session, viewer: User | None, target: User) -> dict:
                      .filter(GameStatus.user_id == target.id).group_by(GameStatus.status).all())
         body["status_counts"] = {status: found.get(status, 0) for status in PLAY_STATUSES}
         pinned = (db.query(Favorite).join(Game, Game.id == Favorite.game_id)
-                  .filter(Favorite.user_id == target.id).order_by(Favorite.position).all())
+                  .filter(Favorite.user_id == target.id, Game.excluded.is_(False)).order_by(Favorite.position).all())
         body["favorites"] = [GameOut.model_validate(row.game) for row in pinned]
         # The header art: the game of their most verified review, else their crowned favorite.
-        top = (db.query(Review).filter(Review.user_id == target.id, Review.verified_playtime_minutes.isnot(None))
+        top = (db.query(Review).join(Review.game).filter(Game.excluded.is_(False), Review.user_id == target.id, Review.verified_playtime_minutes.isnot(None))
                .order_by(Review.verified_playtime_minutes.desc(), Review.id).first())
         banner = top.game if top else (pinned[0].game if pinned else None)
         body["banner_game"] = GameOut.model_validate(banner) if banner else None
@@ -475,7 +475,7 @@ def _followed_reposts(db: Session, user: User, q: str, anchor: int, repost_ancho
              .options(joinedload(Repost.user),
                       joinedload(Repost.review).joinedload(Review.user),
                       joinedload(Repost.review).joinedload(Review.game))
-             .filter(Repost.id <= repost_anchor, Review.id <= anchor, Game.content_kind == "game",
+             .filter(Repost.id <= repost_anchor, Review.id <= anchor, Game.content_kind == "game", Game.excluded.is_(False),
                      Repost.user_id.in_(select(Follow.followee_id)
                                         .where(Follow.follower_id == user.id, Follow.status == "accepted")),
                      not_hidden(Repost.user_id, user.id), not_hidden(Review.user_id, user.id),
@@ -588,7 +588,7 @@ def resolve_report(report_id: ResourceId, change: ReportResolve, request: Reques
 def _likeable(db: Session, viewer: User, review_id: int) -> Review:
     """A review this viewer may like: it exists and no block stands between them."""
     review = db.get(Review, review_id)
-    if review is None or blocked_either_way(db, viewer.id, review.user_id):
+    if review is None or review.game.excluded or blocked_either_way(db, viewer.id, review.user_id):
         raise HTTPException(status_code=404, detail="Review not found")
     return review
 
@@ -643,7 +643,7 @@ def my_likes(review_ids: str = Query("", max_length=1200), db: Session = Depends
 def set_favorites(change: FavoritesUpdate, db: Session = Depends(get_db), user: User = Depends(profile_budget)):
     """Replace the pinned games in one go, in the order given. Slot 1 is the crown."""
     ids = change.game_ids
-    if ids and db.query(func.count(Game.id)).filter(Game.id.in_(ids)).scalar() != len(ids):
+    if ids and db.query(func.count(Game.id)).filter(Game.id.in_(ids), Game.excluded.is_(False)).scalar() != len(ids):
         raise HTTPException(status_code=404, detail="Game not found")
     db.query(Favorite).filter_by(user_id=user.id).delete(synchronize_session=False)
     db.flush()
@@ -664,7 +664,7 @@ def _shareable(db: Session, viewer: User, review_id: int) -> Review:
     """A review this viewer may repost or save. Blocks hide it both ways.
     Your own review can be saved, but not reposted (the caller checks that)."""
     review = db.get(Review, review_id)
-    if review is None or blocked_either_way(db, viewer.id, review.user_id):
+    if review is None or review.game.excluded or blocked_either_way(db, viewer.id, review.user_id):
         raise HTTPException(status_code=404, detail="Review not found")
     return review
 

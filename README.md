@@ -206,6 +206,48 @@ raising public offset limits. This does not replace the reviewed store-merge
 workflow or remove games when the provider deletes or reclassifies them.
 Keep the existing IGDB attribution and commercial-partnership launch gate.
 
+### Catalog moderation
+
+Public discovery excludes restricted and quarantined games. IGDB erotic/adult
+labels and restricted pages are hidden. Text matches for pornography, sexual
+violence or hateful ideology are quarantined for context review, not declared
+proof of promotion. Critical depictions and games about fighting Nazis can be
+allowed after review. Anime, romance, LGBTQ themes, nudity and mature ratings
+alone are not exclusion rules. See [IGDB's content policy](https://www.igdb.com/content-policy).
+
+Migration 0019 adds policy reasons, review decisions and indexed audit progress.
+New game writes are screened; the configured catalog worker audits up to 2,000
+existing rows per restriction job, then makes a resumable provider metadata pass
+over existing records. Status reports both local progress and the provider cursor.
+The provider pass yields after four pages and pauses below 256 MiB free space.
+This does not delete games, private library history, verified hours or reviews.
+Public game pages, feeds, profiles, trends and game-specific Steam news respect
+the exclusion. Hidden games cannot receive new public reviews or interactions.
+
+Operator commands use the configured database. Preview is the default:
+
+```bash
+python -m app.catalog_moderation status
+python -m app.catalog_moderation scan --limit 500
+python -m app.catalog_moderation scan --limit 500 --apply
+python -m app.catalog_moderation queue --limit 20 --after 0
+python -m app.catalog_moderation queue --status hidden --limit 20
+python -m app.catalog_moderation decide --game-id 123 --decision allow --reason "Critical depiction, not promotion"
+```
+
+Add `--apply` to save a decision. `hide` confirms exclusion; `reset` removes the
+override. Notes and decision dates stay private. Decisions survive metadata
+refreshes. Keep Redis running for cache invalidation. Review commands are local
+operator tools, not public endpoints. Back up before applying the migration or
+running a hosted audit. A clean metadata scan is not human certification: missing
+tags, non-English descriptions and image-only content still need reports and
+manual review. No automatic system guarantees a catalog is free of this content.
+Existing unscanned rows follow the previous policy while the audit catches up.
+Initial rollout is not complete until both local and provider passes finish.
+If zero exposure is required during that first audit, keep discovery unavailable
+for the maintenance window. A saved decision with failed cache refresh must be
+repeated after Redis recovers before reopening discovery.
+
 ## Testing
 
 - **pytest server tests** check routes, validation, sessions, privacy, jobs and
