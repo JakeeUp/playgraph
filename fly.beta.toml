@@ -28,6 +28,8 @@ primary_region = "dfw"
   SESSION_MINUTES = "30"
   DATABASE_URL = "sqlite:////data/playgraph.db"
   PLAYGRAPH_BACKUP_DIR = "/data/backups"
+  # Old beta hostname: 308 to APP_BASE_URL so links on resumes keep working.
+  LEGACY_HOSTS = "playgraph-beta.fly.dev"
   # Set with `fly secrets` (names only, never in this file): JWT_SECRET,
   # STEAM_API_KEY, APP_BASE_URL, REDIS_URL (rediss:// with a password),
   # FORWARDED_ALLOW_IPS, BETA_STEAM_IDS, and optionally IGDB_CLIENT_ID,
@@ -57,7 +59,7 @@ primary_region = "dfw"
   method = "GET"
   path = "/health"
   [http_service.checks.headers]
-    Host = "playgraph-beta.fly.dev"
+    Host = "playgraph.games"
     X-Forwarded-Proto = "https"
 
 [[vm]]

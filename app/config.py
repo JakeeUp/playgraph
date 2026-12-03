@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Required, except in demo mode where no Steam call is ever made.
     steam_api_key: SecretStr = SecretStr("")
     app_base_url: str = "http://localhost:8000"
+    # Retired hostnames (comma separated) that 308-redirect to APP_BASE_URL,
+    # e.g. playgraph-beta.fly.dev after the move to playgraph.games.
+    legacy_hosts: str = ""
     jwt_secret: SecretStr
     # Deployed connection URLs carry passwords, so they get the same masking as
     # the keys: hidden from repr, str and model_dump(), unwrapped only at use.
