@@ -104,7 +104,8 @@ def validate_ids(sid, subject):
 
 async def active_account(sid: str, subject: str) -> dict:
     validate_ids(sid, subject)
-    session = await backend("/sessions/" + sid)
+    # Both records are required, but neither request depends on the other.
+    session, account = await asyncio.gather(backend("/sessions/" + sid), backend("/users/" + subject))
     now_ms = time.time() * 1000
     if (session.get("id") != sid or session.get("user_id") != subject
             or session.get("status") != "active" or session.get("actor")
@@ -112,7 +113,6 @@ async def active_account(sid: str, subject: str) -> dict:
             or not isinstance(session.get("expire_at"), (int, float))
             or session["expire_at"] <= now_ms):
         raise rejected()
-    account = await backend("/users/" + subject)
     if account.get("id") != subject or account.get("banned") or account.get("locked"):
         raise rejected()
     return account

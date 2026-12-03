@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -42,9 +43,15 @@ async def lifespan(app: FastAPI):
             RedisSettings.from_dsn(settings.redis_url.get_secret_value()), job_serializer=serialize,
             job_deserializer=deserialize, default_queue_name=QUEUE_NAME,
         )
+    # Warm public headlines without holding startup or the first visitor behind providers.
+    news_warmup = (asyncio.create_task(news.latest_sources(app.state.arq_pool))
+                   if settings.environment == "production" and not settings.demo_mode else None)
     try:
         yield
     finally:
+        if news_warmup is not None:
+            news_warmup.cancel()
+            await asyncio.gather(news_warmup, return_exceptions=True)
         await app.state.arq_pool.aclose()
 
 

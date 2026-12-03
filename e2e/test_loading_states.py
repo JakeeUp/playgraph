@@ -12,6 +12,7 @@ def hold_requests(tab, paths, fail_once=None):
           const loadingFetch = window.fetch;
           const heldPaths = new Set(PATHS);
           const waiting = new Map();
+          window.loadingRequests = [];
           let failPath = FAIL_PATH;
           window.releaseLoading = path => {
             heldPaths.delete(path);
@@ -19,6 +20,7 @@ def hold_requests(tab, paths, fail_once=None):
           };
           window.fetch = async (input, init) => {
             const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+            window.loadingRequests.push(path);
             if (heldPaths.has(path)) await new Promise(resolve => {
               if (!waiting.has(path)) waiting.set(path, []);
               waiting.get(path).push(resolve);
@@ -32,6 +34,17 @@ def hold_requests(tab, paths, fail_once=None):
         """.replace("PATHS", json.dumps(paths)).replace("FAIL_PATH", json.dumps(fail_once)))
 
     tab.context.route("**/assets/demo-api.js", delayed)
+
+
+def test_startup_checks_the_session_while_settings_are_still_loading(app):
+    hold_requests(app, ["/auth/config"])
+    page = app.page
+    page.goto(app.site + "/index.html", wait_until="domcontentloaded")
+    page.wait_for_function("loadingRequests.includes('/auth/config') && loadingRequests.includes('/auth/session')")
+    expect(page.locator("#page-loading")).to_be_visible()
+    page.evaluate("releaseLoading('/auth/config')")
+    expect(page.locator("#games .game-card").first).to_be_visible()
+    expect(page.locator("#page-loading")).to_be_hidden()
 
 
 @pytest.mark.parametrize("fragment,path,region,label", [

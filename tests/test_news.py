@@ -2,10 +2,12 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -21,9 +23,10 @@ def iso(seconds_ago: float) -> str:
 
 
 @pytest.fixture(autouse=True)
-def fresh_news():
+def fresh_news(monkeypatch):
     """Each test starts with nothing saved."""
     news_router._memory.clear()
+    monkeypatch.setattr(news_router, "_locks", {name: asyncio.Lock() for name in news_router.REFRESH})
     yield
     news_router._memory.clear()
 
@@ -282,3 +285,125 @@ def test_everything_failing_with_nothing_saved_is_a_plain_502_that_waits(client,
     assert "apitube-test-key" not in response.text
     assert client.get("/news").status_code == 502
     assert len(sent) == 1 and len(steam_sent) == 2
+
+
+def test_saved_headlines_do_not_wait_for_a_refresh_or_its_lock():
+    async def run():
+        key = f"{news_router.PREFIX}:news:steam:public-curated-v2"
+        news_router._memory[key] = {"items": [{"title": "Saved"}],
+                                   "fetched_at": time.time() - news_router.REFRESH["steam"] - 1}
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def refresh():
+            started.set()
+            await release.wait()
+            return [{"title": "Updated"}]
+
+        background = BackgroundTasks()
+        assert await asyncio.wait_for(news_router._latest(None, "steam", refresh, background), 1) == [{"title": "Saved"}]
+        assert not started.is_set()
+        task = asyncio.create_task(background())
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+            another = BackgroundTasks()
+            assert await asyncio.wait_for(news_router._latest(None, "steam", refresh, another), 1) == [{"title": "Saved"}]
+            assert another.tasks == []
+        finally:
+            release.set()
+            await task
+        assert await news_router._latest(None, "steam", refresh) == [{"title": "Updated"}]
+
+    asyncio.run(run())
+
+
+def test_one_cold_source_does_not_delay_another_sources_saved_headlines(monkeypatch):
+    monkeypatch.setattr(news, "configured", lambda: True)
+
+    async def run():
+        key = f"{news_router.PREFIX}:news:steam:public-curated-v2"
+        news_router._memory[key] = {"items": [{"title": "Saved"}], "fetched_at": time.time()}
+        refresh = AsyncMock(return_value=[{"title": "Outlet"}])
+        monkeypatch.setattr(news_router, "_apitube", refresh)
+        background = BackgroundTasks()
+        results = await asyncio.wait_for(news_router.latest_sources(None, background), 1)
+        assert results == [[{"title": "Saved"}], None]
+        refresh.assert_not_awaited()
+        await background()
+        assert await news_router.latest_sources(None) == [[{"title": "Saved"}], [{"title": "Outlet"}]]
+        refresh.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_concurrent_saved_responses_coalesce_their_background_refreshes():
+    async def run():
+        key = f"{news_router.PREFIX}:news:steam:public-curated-v2"
+        news_router._memory[key] = {"items": [], "fetched_at": time.time() - news_router.REFRESH["steam"] - 1}
+        refresh = AsyncMock(return_value=[{"title": "New"}])
+        backgrounds = [BackgroundTasks() for _ in range(5)]
+        assert await asyncio.gather(*(news_router._latest(None, "steam", refresh, task) for task in backgrounds)) == [[], [], [], [], []]
+        await asyncio.gather(*(task() for task in backgrounds))
+        refresh.assert_awaited_once()
+        assert not news_router._locks["steam"].locked()
+
+    asyncio.run(run())
+
+
+def test_background_refresh_never_extends_the_saved_copy_retention(monkeypatch):
+    monkeypatch.setattr(news, "configured", lambda: False)
+
+    async def run():
+        key = f"{news_router.PREFIX}:news:steam:public-curated-v2"
+        news_router._memory[key] = {"items": [{"title": "Expired"}], "fetched_at": time.time() - news_router.KEEP - 1}
+        monkeypatch.setattr(news_router, "_steam", AsyncMock(side_effect=TimeoutError))
+        assert await news_router.latest_sources(None, BackgroundTasks()) == [None]
+        assert "failed_at" in news_router._memory[key]
+
+    asyncio.run(run())
+
+
+def test_cached_news_still_filters_later_moderation_decisions(client, steam, db, monkeypatch):
+    monkeypatch.setattr(news, "configured", lambda: False)
+    db.add(Game(id=1, name="Hidden", steam_appid=730, excluded=True))
+    db.commit()
+    key = f"{news_router.PREFIX}:news:steam:public-curated-v2"
+    news_router._memory[key] = {"items": [{"title": "Now hidden", "appid": 730, "published_at": iso(60)}],
+                               "fetched_at": time.time()}
+    assert client.get("/news").json()["items"] == []
+
+
+@pytest.mark.parametrize("environment,demo,warm", [("production", False, True), ("production", True, False), ("development", False, False)])
+def test_news_warms_without_blocking_startup_and_stops_before_the_pool_closes(monkeypatch, environment, demo, warm):
+    import app.main as main
+
+    async def run():
+        started, cancelled = asyncio.Event(), asyncio.Event()
+        pool = SimpleNamespace(aclose=AsyncMock())
+        target = SimpleNamespace(state=SimpleNamespace())
+
+        async def refresh(store):
+            assert store is pool
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                pool.aclose.assert_not_awaited()
+                cancelled.set()
+
+        monkeypatch.setattr(settings, "environment", environment)
+        monkeypatch.setattr(settings, "demo_mode", demo)
+        monkeypatch.setattr(main, "require_current_schema", lambda engine: None)
+        monkeypatch.setattr(main, "create_pool", AsyncMock(return_value=pool))
+        monkeypatch.setattr(main, "MemoryStore", lambda: pool)
+        monkeypatch.setattr(news_router, "latest_sources", refresh)
+        async with main.lifespan(target):
+            if warm:
+                await asyncio.wait_for(started.wait(), 1)
+            else:
+                await asyncio.sleep(0)
+            assert started.is_set() is warm
+            pool.aclose.assert_not_awaited()
+        assert cancelled.is_set() is warm
+        pool.aclose.assert_awaited_once()
+
+    asyncio.run(run())

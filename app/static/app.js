@@ -644,6 +644,8 @@ async function applyDemo() {
 }
 async function start() {
   $('#page-loading-label').textContent = `Loading ${PAGE_COPY[state.view]?.tab || 'PlayGraph'}…`;
+  const sessionRequest = api('/auth/session', { anonymous: true });
+  sessionRequest.catch(() => {});
   await applyDemo();
   const loginError = new URLSearchParams(location.search).get('login_error');
   if (loginError === 'invite') {
@@ -654,7 +656,7 @@ async function start() {
   const steamConnected = new URLSearchParams(location.search).get('steam') === 'connected';
   if (steamConnected) history.replaceState(null, '', '/app');
   try {
-    const session = await api('/auth/session', { anonymous: true });
+    const session = await sessionRequest;
     if (session) { acceptSession(session); sessionChannel?.postMessage('session-changed'); }
   } catch (error) { report(error); }
   renderShell();
