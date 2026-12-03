@@ -12,16 +12,16 @@ twenty minutes, there's some context behind the take.
 
 | | Link | What it is |
 |---|---|---|
-| **Private beta** | [playgraph-beta.fly.dev](https://playgraph-beta.fly.dev/app) | The live site with real accounts. Sign-up is invite-only for now; anyone can browse the catalog. |
-| **Mock showcase** | [playgraph-beta.fly.dev/mocktest](https://playgraph-beta.fly.dev/mocktest/) | The full site filled with sample players, reviews and libraries, to show how it looks once it's busy. |
+| **Private beta** | [playgraph.games](https://playgraph.games/app) | The live site with real accounts. Sign-up is invite-only for now; anyone can browse the catalog. |
+| **Mock showcase** | [playgraph.games/mocktest](https://playgraph.games/mocktest/) | The full site filled with sample players, reviews and libraries, to show how it looks once it's busy. |
 | **Demo** | [jakeeup.github.io/playgraph](https://jakeeup.github.io/playgraph/) | The same sample-data site on GitHub Pages. |
 
 The showcase and the demo are the real front end running on sample data in your
 browser, so click around, rate things and write reviews. Nothing you do there is
 saved or sent anywhere. Sign-in, Steam sync and the news feed are stand-ins.
 
-> We will buy an official domain soon. Until then, PlayGraph lives at
-> playgraph-beta.fly.dev.
+> PlayGraph lives at playgraph.games. Old playgraph-beta.fly.dev links
+> redirect there.
 
 I'm building it around that idea: a place to keep your games and reviews
 together, with your play history alongside them.
