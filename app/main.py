@@ -99,8 +99,10 @@ app.add_middleware(SecurityMiddleware)
 @app.exception_handler(StarletteHTTPException)
 async def browser_login_error(request: Request, exc: StarletteHTTPException):
     if request.url.path == "/auth/steam/callback" and request.query_params.get("ui") == "1":
-        reason = "invite" if exc.status_code == 403 and exc.detail == NOT_INVITED else "1"
-        return RedirectResponse(f"/app?login_error={reason}", status_code=303)
+        if exc.status_code == 403 and exc.detail == NOT_INVITED:
+            # Signed in somewhere the invite wasn't opened: offer to paste it here.
+            return RedirectResponse("/auth/join", status_code=303)
+        return RedirectResponse("/app?login_error=1", status_code=303)
     if request.url.path == "/auth/steam/connect/callback":
         # A browser lands here from Steam; show the account page, never raw JSON.
         return RedirectResponse("/account?steam=failed", status_code=303)
@@ -134,6 +136,11 @@ def home():
 @app.get("/app", include_in_schema=False)
 def web_app():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/join", include_in_schema=False)
+def join_shortcut():
+    return RedirectResponse("/auth/join", status_code=307)
 
 
 @app.get("/health")

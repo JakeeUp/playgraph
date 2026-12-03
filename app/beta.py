@@ -9,7 +9,8 @@ from fastapi import HTTPException
 
 from app.config import settings
 
-NOT_INVITED = "PlayGraph is in a private beta. Ask for an invite to join."
+NOT_INVITED = ("PlayGraph is in a private beta. Have an invite link? Paste it at playgraph.games/join, "
+               "then sign in again.")
 
 
 def _entries(raw: str) -> set[str]:

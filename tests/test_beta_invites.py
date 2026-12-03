@@ -93,7 +93,7 @@ def test_uninvited_browser_login_gets_a_readable_message():
         request = Request({"type": "http", "method": "GET", "path": "/auth/steam/callback",
                            "query_string": b"ui=1", "headers": []})
         return asyncio.run(browser_login_error(request, error)).headers["location"]
-    assert outcome(HTTPException(403, beta.NOT_INVITED)) == "/app?login_error=invite"
+    assert outcome(HTTPException(403, beta.NOT_INVITED)) == "/auth/join"
     assert outcome(HTTPException(403, "Something else")) == "/app?login_error=1"
     assert outcome(HTTPException(401, "Invalid")) == "/app?login_error=1"
 
