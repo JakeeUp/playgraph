@@ -120,12 +120,23 @@ def test_login_issues_revocable_short_session(client, verification, db):
     ("openid.return_to", "https://attacker.example/callback"),
     ("openid.identity", "https://steamcommunity.com/openid/id/76561198000000002"),
     ("openid.claimed_id", "https://attacker.example/76561198000000001"),
+    ("openid.claimed_id", "https://steamcommunity.com.attacker.example/openid/id/76561198000000001"),
+    ("openid.op_endpoint", "https://steamcommunity.com/openid/login/"),
+    ("openid.return_to", "http://localhost:8000/auth/steam/callback?state=forged"),
     ("openid.signed", "claimed_id"), ("openid.sig", ""),
     ("openid.response_nonce", "invalid"), ("state", "wrong"),
 ])
 def test_rejects_malformed_assertions_before_network(client, verification, field, value):
     params = begin(client)
     params[field] = value
+    assert callback(client, params).status_code == 401
+    assert not verification.calls
+
+
+@pytest.mark.parametrize("unsigned", sorted(auth.SIGNED_FIELDS))
+def test_every_security_field_must_be_signed_by_steam(client, verification, unsigned):
+    params = begin(client)
+    params["openid.signed"] = ",".join(sorted(auth.SIGNED_FIELDS - {unsigned}))
     assert callback(client, params).status_code == 401
     assert not verification.calls
 

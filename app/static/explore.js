@@ -77,7 +77,7 @@ export function createExplore(state, api, gameDialog, report) {
 
   async function load() {
     const request = ++requestId;
-    for (const node of [games, reviews, people]) node.replaceChildren(loadingState());
+    for (const [node, label] of [[games, 'Loading trending games…'], [reviews, 'Loading trending reviews…'], [people, 'Loading players…']]) node.replaceChildren(loadingState(label));
     try {
       const [trends, suggested] = await Promise.all([
         api('/explore'),

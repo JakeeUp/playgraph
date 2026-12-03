@@ -12,7 +12,7 @@ export function selectLibrary(library, { query = '', filter = 'all', genre = '',
     && (filter === 'all' || (filter === 'played' ? entry.playtime_minutes > 0 : entry.playtime_minutes === 0))
     && (!genre || genresFor(entry.game).includes(genre)))
     .sort((a, b) => {
-      const delta = sort === 'playtime' ? b.playtime_minutes - a.playtime_minutes
+      const delta = sort === 'playtime' ? (b.playtime_minutes ?? 0) - (a.playtime_minutes ?? 0)
         : sort === 'achievements' ? (achievementPercent(b) ?? -1) - (achievementPercent(a) ?? -1) : 0;
       return delta || a.game.name.localeCompare(b.game.name) || a.game.id - b.game.id;
     });

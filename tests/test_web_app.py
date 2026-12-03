@@ -1,4 +1,7 @@
 """HTTP contracts for the browser surface; these do not simulate a browser."""
+import struct
+from html.parser import HTMLParser
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,11 +11,69 @@ from app.models import Game, GamePlatform, User
 from tests.security_helpers import MemoryRedis, auth_headers
 
 
+class Metadata(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.tags = {}
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta":
+            self.tags[attrs.get("property", attrs.get("name"))] = attrs.get("content")
+
+
 @pytest.fixture
 def web(db, monkeypatch):
     monkeypatch.setattr(app.state, "arq_pool", MemoryRedis(), raising=False)
     monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
     return TestClient(app, base_url="http://localhost:8000")
+
+
+def test_account_widget_styles_are_scoped_and_fit_the_column(web):
+    css = web.get('/assets/account.css').text
+    js = web.get('/assets/account.js').text
+    assert '#clerk-sign-in, #clerk-sign-in .cl-rootBox, #clerk-sign-in .cl-cardBox { width:100%; max-width:100%; min-width:0; }' in css
+    assert '#clerk-sign-in .cl-card { margin:0; padding:0; box-shadow:none; }' in css
+    assert 'min-height:44px; border:1px solid var(--rule-strong)' in css
+    assert '#clerk-sign-in :is(input, button, a):focus-visible' in css
+    assert "colorPrimary: token('--accent'), colorPrimaryForeground: token('--on-accent')" in js
+
+
+@pytest.mark.parametrize("path", ["/", "/app", "/account", "/join", "/auth/invite/invalid"])
+def test_link_cards_are_in_server_html_without_sign_in_or_javascript(web, path):
+    page = web.get(path, headers={"User-Agent": "Twitterbot/1.0"})
+    assert page.status_code == (400 if path.endswith("invalid") else 200)
+    tags = Metadata(page.text).tags
+    assert tags["og:type"] == "website" and tags["og:site_name"] == "PlayGraph"
+    assert tags["og:title"] and tags["og:description"]
+    assert tags["og:image"] == tags["twitter:image"] == "https://playgraph.games/assets/social-preview.png"
+    assert tags["og:image:width"] == "1200" and tags["og:image:height"] == "630"
+    assert tags["og:image:alt"] and tags["twitter:image:alt"]
+    assert tags["twitter:card"] == "summary_large_image"
+    assert tags["og:url"].startswith("https://playgraph.games/")
+    image = web.get("/assets/social-preview.png")
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    assert image.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", image.content[16:24]) == (1200, 630)
+    assert len(image.content) < 5_000_000
+    assert "set-cookie" not in image.headers
+
+
+def test_invite_preview_does_not_publish_or_spend_the_bearer_link(web):
+    from app import invites
+    from app.security import state_key
+
+    token = invites.make_invite()
+    page = web.get(f"/auth/invite/{token}", headers={"User-Agent": "Discordbot"})
+    assert page.status_code == 200
+    assert token not in page.text
+    assert Metadata(page.text).tags["og:url"] == "https://playgraph.games/join"
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["referrer-policy"] == "no-referrer"
+    assert page.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+    _, nonce = invites.parse_invite(token)
+    assert state_key("invite", nonce) not in app.state.arq_pool.data
 
 
 def test_shell_assets_and_strict_csp(web):
