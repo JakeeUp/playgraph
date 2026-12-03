@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import clerk_auth
 from app import handles
 from app.beta import clerk_invited, require_invite
+from app import invites
 from app.config import settings
 from app.database import get_db
 from app.deps import decode_session, get_current_user
@@ -132,7 +133,7 @@ async def exchange(request: Request, db: Session = Depends(get_db)):
                 raise HTTPException(409, "Sign out of your current account first, or connect your Steam account from the account page.")
     identity = db.query(AuthIdentity).filter_by(issuer=settings.clerk_origin, subject=claims["sub"]).first()
     if identity is None:
-        require_invite(clerk_invited(profile))
+        require_invite(clerk_invited(profile) or await invites.spend_invite(request))
         # Names are presentation only; matching names/emails never merges users.
         user = User(display_name=display_name(profile.get("username") or profile.get("first_name"), "Player"))
         user.handle = handles.available(db, user.display_name)
