@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings
 from app.security import client_key, rate_headers, rate_limit
+from app.security_logging import log_path
 from app.services.news import IMAGE_HOSTS
 from app.services.steam_news import CLAN_IMAGES
 
@@ -81,6 +82,7 @@ def security_headers(path: str, status: int, content_type: str) -> dict[str, str
     elif (path == "/auth/join" or path.startswith("/auth/invite/")) and content_type.startswith("text/html"):
         # Invite and join pages: plain HTML with the site stylesheets, no scripts.
         headers["Content-Security-Policy"] = NOT_FOUND_CSP
+        headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     elif status == 404 and content_type.startswith("text/html"):
         # The not-found page: its own stylesheet, fonts and icon, and no script.
         headers["Content-Security-Policy"] = NOT_FOUND_CSP
@@ -176,7 +178,7 @@ class SecurityMiddleware:
         except Exception:
             # Starlette's outermost error handler would answer without our
             # headers, so answer here, and keep the traceback in the log.
-            logger.exception("unhandled_error method=%s path=%s", request.method, request.url.path)
+            logger.exception("unhandled_error method=%s path=%s", request.method, log_path(request.url.path))
             if started:
                 raise
             await JSONResponse({"detail": "Internal Server Error"}, status_code=500)(scope, receive, secure_send)

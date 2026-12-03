@@ -86,6 +86,66 @@ def test_a_play_status_shows_on_the_shelf(app):
     expect(page.locator("#games .game-card").first.locator(".game-meta")).to_contain_text("Dropped")
 
 
+@pytest.mark.parametrize("viewport", ["app", "phone"])
+def test_account_only_manual_library_survives_reload(request, viewport):
+    tab = request.getfixturevalue(viewport)
+
+    def account_only(route):
+        response = route.fetch()
+        source = response.text()
+        assert source.count("signedIn: true, syncs:") == 1
+        assert source.count("has_steam: true, psn_enabled:") == 1
+        source = source.replace("signedIn: true, syncs:", "signedIn: true, statuses: [], syncs:")
+        source = source.replace("has_steam: true, psn_enabled:", "has_steam: false, psn_enabled:")
+        route.fulfill(response=response, body="window.PLAYGRAPH_DEMO.library = [];\n" + source)
+
+    # Keep the production scripts intact; only the synthetic account has no imports.
+    tab.context.route("**/assets/demo-api.js", account_only)
+    page = tab.open("#view=library")
+    expect(page.locator("#games")).to_contain_text("No games yet")
+    page.locator("#games").get_by_role("button", name="Browse games").click()
+    expect(page.locator("#page-title")).to_have_text("Explore")
+    page.locator("#games .game-card button").first.click()
+    name = page.locator("#detail-title").inner_text()
+    page.locator("#game-status").select_option("completed")
+    page.wait_for_function("() => JSON.parse(sessionStorage.getItem('playgraph-demo-state-v1')).statuses.some(row => row.status === 'completed')")
+    page.keyboard.press("Escape")
+    page.locator("[data-view=library]:visible").first.click()
+    card = page.locator("#games .game-card").filter(has=page.get_by_role("heading", name=name, exact=True))
+    expect(card).to_contain_text("Manually added")
+    expect(card).to_contain_text("Completed")
+    expect(card).not_to_contain_text("verified")
+    page.reload()
+    expect(card).to_contain_text("Manually added")
+    page.locator("[data-filter=played]").click()
+    expect(card).to_be_visible()
+    page.locator("[data-filter=unplayed]").click()
+    expect(page.locator("#games .game-card")).to_have_count(0)
+
+
+def test_tracking_load_failure_offers_retry_instead_of_an_empty_library(app):
+    def fail_once(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=response.text() + """
+          const workingFetch = window.fetch;
+          let failTracking = true;
+          window.fetch = async (input, init) => {
+            if (new URL(typeof input === 'string' ? input : input.url, location.href).pathname === '/me/statuses' && failTracking) {
+              failTracking = false;
+              return new Response(JSON.stringify({detail: 'Tracking temporarily unavailable'}), {status: 503});
+            }
+            return workingFetch(input, init);
+          };
+        """)
+
+    app.context.route("**/assets/demo-api.js", fail_once)
+    page = app.open("#view=library")
+    expect(page.locator("#games")).to_contain_text("Could not load your library")
+    expect(page.locator("#games")).not_to_contain_text("No games yet")
+    page.locator("#games").get_by_role("button", name="Try again").click()
+    expect(page.locator("#games .game-card").first).to_be_visible()
+
+
 def test_accessibility_settings_apply_and_stick(app):
     page = app.open()
     page.locator("#accessibility-open").click()

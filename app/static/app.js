@@ -16,7 +16,7 @@ import { createExplore } from './explore.js';
 import { createGameSearch } from './game-search.js';
 import { createNotifications } from './notifications.js';
 import { createReplay } from './replay.js';
-import { STATUSES, statusLabel, indexStatuses, filterByStatus, statusCounts } from './status.js';
+import { STATUSES, statusLabel, indexStatuses, manualShelf, selectShelf, statusCounts } from './status.js';
 import { accessibility, focusHeading } from './accessibility.js';
 
 // Page copy per view. pageKey() folds the signed-out library and playtime
@@ -29,7 +29,7 @@ const PAGE_COPY = {
     subtitle: 'Everything imported so far. Open a game to read its reviews.',
     search: 'Search games', searchLabel: 'Search games' },
   library: { title: 'Library', tab: 'Library',
-    subtitle: 'Your Steam games, with the hours and achievements from your last sync.',
+    subtitle: 'Games you track and play. Linked platforms can add verified hours from your latest sync.',
     search: 'Search your library', searchLabel: 'Search your library' },
   stats: { title: 'Playtime', tab: 'Playtime',
     subtitle: 'Where your hours went, by genre and by game.',
@@ -51,7 +51,7 @@ const PAGE_COPY = {
   notifications: { title: 'Notifications', tab: 'Notifications', subtitle: 'Likes, replies, reposts and new followers. Kept for 90 days.',
     search: 'Search games', searchLabel: 'Search games' },
   feedGuest: { title: 'Reviews', tab: 'Reviews',
-    subtitle: 'The latest reviews on PlayGraph. Sign in and connect Steam to get ones picked for your library.',
+    subtitle: 'The latest reviews on PlayGraph. Create an account to track games and write your own. Steam is optional.',
     search: 'Search reviews by game', searchLabel: 'Search reviews by game' },
 };
 // The shelf holds either games or software, and every label follows suit.
@@ -66,15 +66,18 @@ const SHELF = {
 // state.library holds Steam entries only, so every Steam view and total is
 // exactly what it was. PlayStation entries sit apart in state.psnLibrary and
 // get their own shelf behind the platform switch; the two are never summed.
-const state = { user: null, csrf: '', library: [], psnLibrary: [], platform: 'steam', genres: [], catalog: [], catalogAfter: null, total: 0,
+const state = { user: null, csrf: '', library: [], psnLibrary: [], libraryFailed: false, libraryLoading: false, libraryReady: null, libraryRequest: 0, platform: 'steam', genres: [], catalog: [], catalogAfter: null, total: 0,
   view: viewFromHash(location.hash) || (userFromHash(location.hash) ? 'profile' : 'library'), query: '', filter: 'all', status: '', genre: '', sort: 'playtime', shown: 48, statuses: new Map(), liked: new Set(), reposted: new Set(), bookmarked: new Set(),
   controller: new AbortController(), generation: 0, catalogRequest: 0,
   expiryTimer: null, searchTimer: null, syncing: false };
 const privateView = () => Boolean(state.user) && ['library', 'software', 'stats'].includes(state.view);
 const gameLibrary = () => state.library.filter((entry) => entry.game.content_kind !== 'software');
 const psnShelf = () => state.view === 'library' && state.platform === 'psn' && state.psnLibrary.length > 0;
-const shelfLibrary = () => state.view === 'software'
+const importedShelf = () => state.view === 'software'
   ? state.library.filter((entry) => entry.game.content_kind === 'software') : psnShelf() ? state.psnLibrary : gameLibrary();
+const trackedGames = () => manualShelf(gameLibrary(), state.statuses, 'game', state.psnLibrary);
+const shelfLibrary = () => psnShelf() || state.view === 'stats' ? importedShelf()
+  : manualShelf(importedShelf(), state.statuses, state.view === 'software' ? 'software' : 'game', state.psnLibrary);
 const shelfCopy = () => SHELF[state.view === 'software' ? 'software' : 'game'];
 const pageKey = () => state.view === 'feed' && !state.user ? 'feedGuest'
   : ['feed', 'news', 'software', 'explore', 'profile', 'notifications', 'replay'].includes(state.view) ? state.view
@@ -125,7 +128,7 @@ function clearSession() {
   notifications.clear();
   stopPolling(); clearTimeout(state.expiryTimer); clearTimeout(state.searchTimer);
   state.controller.abort(); state.controller = new AbortController(); state.generation += 1; state.catalogRequest += 1;
-  Object.assign(state, { user: null, csrf: '', library: [], psnLibrary: [], platform: 'steam', genres: [], catalog: [], total: 0,
+  Object.assign(state, { user: null, csrf: '', library: [], psnLibrary: [], libraryFailed: false, libraryLoading: false, libraryReady: null, platform: 'steam', genres: [], catalog: [], total: 0,
     query: '', filter: 'all', status: '', statuses: new Map(), liked: new Set(), reposted: new Set(), bookmarked: new Set(), genre: '', view: 'library', shown: 48 });
   $('#search').value = ''; $('#genre').replaceChildren(new Option('All genres', ''));
   gameDialog.clear(); feed.clear(); profile.clear(); explore.clear(); $('#summary').replaceChildren(); $('#insights').replaceChildren();
@@ -159,14 +162,14 @@ function renderShell() {
   $('#notification-bell').hidden = !state.user;
   $('#notifications').hidden = !isNotifications;
   $('.search').hidden = isNotifications || isReplay;
-  $('#nav-count').textContent = state.user ? integer(gameLibrary().length) : '';
+  $('#nav-count').textContent = state.user ? integer(trackedGames().length) : '';
   const isExplore = state.view === 'explore';
   gameSearch.show(isExplore);
   $('#welcome').hidden = Boolean(state.user) || software || isFeed || isNews || isProfile || isExplore || isNotifications || isReplay;
   $('#cta-band').hidden = $('#welcome').hidden;
-  $('#summary').hidden = !own || !shelfLibrary().length;
-  $('#insights').hidden = !own || software || !(onPsn ? state.psnLibrary : gameLibrary()).length;
-  $('#collection').hidden = isFeed || isNews || isProfile || isNotifications || isReplay || (state.view === 'stats' && Boolean(state.user) && gameLibrary().length > 0);
+  $('#summary').hidden = !own || state.libraryLoading || !importedShelf().length;
+  $('#insights').hidden = !own || state.libraryLoading || software || !(onPsn ? state.psnLibrary : gameLibrary()).length;
+  $('#collection').hidden = isFeed || isNews || isProfile || isNotifications || isReplay || (state.view === 'stats' && Boolean(state.user) && !state.libraryLoading && !state.libraryFailed && gameLibrary().length > 0);
   $('#feed').hidden = !isFeed; $('#news').hidden = !isNews; $('#profile').hidden = !isProfile;
   $('#explore-social').hidden = !isExplore;
   $('#sync-button').hidden = demo.on || !state.user || !state.hasSteam || onPsn || isNotifications || isReplay; $('#filters').hidden = !own;
@@ -201,6 +204,7 @@ const PSN_NOTE = 'From your public PSN profile, read through PlayStation’s uno
 // with one platform there is nothing to switch between.
 function renderPlatformSwitch() {
   const pc = $('#platform-pc'); const ps = $('#platform-psn');
+  pc.textContent = 'Tracked + PC';
   const available = Boolean(state.user) && state.psnLibrary.length > 0;
   $('.platform-switch').hidden = !available;
   const onPsn = psnShelf();
@@ -309,8 +313,8 @@ function renderInsights() {
       byHours ? playtimeLabel : (entry) => `${integer(entry.achievements_unlocked)} trophies`));
     return;
   }
-  if (!shelfLibrary().length) { setHero(null); return; }
-  const summary = summarize(shelfLibrary()); const software = state.view === 'software';
+  if (!importedShelf().length) { setHero(trackedGames().map(({ game }) => game)); return; }
+  const summary = summarize(importedShelf()); const software = state.view === 'software';
   renderStrip([['Hours', hours(summary.minutes)], [software ? 'Apps' : 'Games', integer(summary.games)],
     [software ? 'Used' : 'Played', integer(summary.played)], ['Achievements', integer(summary.unlocked)]]);
   const full = state.view === 'stats';
@@ -383,9 +387,23 @@ function showGenre(genre) {
   $('#collection').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
 }
 function renderCollection() {
-  const own = privateView(); const filtered = own ? ownShelf() : state.catalog.map((game) => ({ game }));
+  const own = privateView(); const grid = $('#games');
+  if (own && state.libraryLoading) {
+    grid.setAttribute('aria-busy', 'true');
+    grid.replaceChildren(loadingState(state.view === 'stats' ? 'Loading your playtime…' : 'Loading your library…'), ...skeletonGrid());
+    $('#result-count').textContent = ''; $('#shown-count').textContent = ''; $('#load-more').hidden = true;
+    return;
+  }
+  const filtered = own ? ownShelf() : state.catalog.map((game) => ({ game }));
   const total = own ? filtered.length : state.total; const visible = own ? filtered.slice(0, state.shown) : filtered;
-  const grid = $('#games'); grid.replaceChildren(); grid.removeAttribute('aria-busy'); const shelf = shelfCopy();
+  grid.replaceChildren(); grid.removeAttribute('aria-busy'); const shelf = shelfCopy();
+  if (own && state.libraryFailed) {
+    grid.append(emptyState({ kind: 'error', title: 'Could not load your library',
+      text: 'Your saved games have not been removed. Try loading them again.',
+      actions: [button('Try again', 'button secondary', () => void loadLibrary().catch(report))] }));
+    $('#load-more').hidden = true;
+    return;
+  }
   if (own) { renderFilterCounts(shelf); renderStatusFilter(); }
   for (const entry of visible) {
     const game = entry.game; const card = el('article', 'game-card'); const open = button('', '', () => gameDialog.open(game));
@@ -397,12 +415,14 @@ function renderCollection() {
     const filtering = state.query || state.genre || state.filter !== 'all' || state.status;
     const actions = [];
     if (filtering) actions.push(button('Clear filters', 'button secondary', resetFilters));
-    else if (state.user && state.hasSteam) actions.push(button('Sync Steam', 'button primary', syncLibrary));
-    else if (state.user) { const connect = el('a', 'button primary', 'Connect Steam'); connect.href = '/account'; actions.push(connect); }
+    else if (state.user) {
+      actions.push(button('Browse games', 'button primary', () => navigate('explore')));
+      if (state.hasSteam) actions.push(button('Sync Steam', 'button secondary', syncLibrary));
+    }
     else actions.push(steamLink('Create an account'));
     const empty = emptyState({ title: filtering ? 'No matches' : own ? 'No games yet' : 'No games in the catalog yet',
       text: filtering ? 'Try another search or clear your filters.'
-        : own ? (state.hasSteam ? 'Sync Steam to bring in your games. Your Steam game details need to be public.' : 'Connect Steam to bring in your library and put verified hours on your reviews.') : 'Games show up here once someone syncs a Steam library.',
+        : own ? 'Browse games and choose a play status to add them to your library. No Steam account is needed. Optionally connect a platform for synced games and verified hours.' : 'Browse Explore for games to track and review. Steam is optional.',
       actions });
     grid.append(empty);
   }
@@ -410,17 +430,14 @@ function renderCollection() {
   setNumbers($('#shown-count'), `${integer(visible.length)} of ${integer(total)} ${shelf.plural}`);
   document.querySelectorAll('[data-filter]').forEach((chip) => { chip.classList.toggle('selected', chip.dataset.filter === state.filter); chip.setAttribute('aria-pressed', String(chip.dataset.filter === state.filter)); });
 }
-// Your shelf after search, genre, played and status filters. Choosing a
-// status also brings in games with that status you don't own (your backlog),
-// unless the played filter is on, since those games have no hours.
 function ownShelf() {
-  const kind = state.filter !== 'all' || psnShelf() ? null : state.view === 'software' ? 'software' : 'game';
-  const narrowed = filterByStatus(selectLibrary(shelfLibrary(), state), state.statuses, state.status, kind);
-  return state.status ? selectLibrary(narrowed, { ...state, filter: 'all' }) : narrowed;
+  return selectShelf(shelfLibrary(), state.statuses, state);
 }
 // The status menu, with how many games carry each status.
 function renderStatusFilter() {
-  const counts = statusCounts(state.statuses); const select = $('#status-filter');
+  const base = selectShelf(shelfLibrary(), state.statuses, { ...state, status: '' });
+  const counts = statusCounts(new Map(base.map(({ game }) => [game.id, state.statuses.get(game.id)]).filter(([, row]) => row)));
+  const select = $('#status-filter');
   for (const option of select.options) {
     const known = STATUSES.find(({ value }) => value === option.value);
     if (known) option.textContent = `${known.label} (${integer(counts[known.value])})`;
@@ -442,7 +459,7 @@ function caption(entry, own, shelf) {
   const game = entry.game;
   if (!own) return genresFor(game)[0] || 'Steam';
   const status = statusLabel(state.statuses.get(game.id)?.status);
-  if (entry.unowned) return `Not owned · ${status}`;
+  if (entry.manual) return `Manually added · ${status}`;
   const parts = [];
   if (entry.source === 'psn') parts.push('PlayStation', playtimeLabel(entry));
   else parts.push(entry.playtime_minutes > 0 ? `${hours(entry.playtime_minutes)} h` : shelf.unused);
@@ -454,9 +471,8 @@ function caption(entry, own, shelf) {
 }
 // "All games 12", "Played 9", "Yet to play 3": counts follow the search and genre.
 function renderFilterCounts(shelf) {
-  const base = selectLibrary(shelfLibrary(), { ...state, filter: 'all' });
-  const counts = { all: base.length, played: base.filter((entry) => entry.playtime_minutes > 0).length,
-    unplayed: base.filter((entry) => entry.playtime_minutes === 0).length };
+  const counts = Object.fromEntries(['all', 'played', 'unplayed'].map((filter) =>
+    [filter, selectShelf(shelfLibrary(), state.statuses, { ...state, filter }).length]));
   const labels = { all: shelf.all, played: shelf.used, unplayed: shelf.unused };
   document.querySelectorAll('[data-filter]').forEach((chip) => {
     chip.replaceChildren(labels[chip.dataset.filter], ' ', el('span', 'tab-count num', integer(counts[chip.dataset.filter])));
@@ -484,12 +500,24 @@ async function loadCatalog(append = false) {
   } finally { if (request === state.catalogRequest) $('#load-more').disabled = false; }
 }
 async function loadLibrary() {
-  const generation = state.generation;
-  // Statuses are extra: the library still shows if they fail to load.
-  const [library, statuses] = await Promise.all([api('/me/library'), api('/me/statuses').catch((error) => {
-    if (aborted(error)) throw error; return [];
-  })]);
-  if (!state.user || generation !== state.generation) return;
+  const generation = state.generation; const request = ++state.libraryRequest;
+  state.libraryLoading = true; state.libraryFailed = false;
+  if (privateView()) { renderShell(); renderCollection(); }
+  let library; let statuses;
+  try {
+    state.libraryReady = Promise.all([api('/me/library'), api('/me/statuses')]);
+    [library, statuses] = await state.libraryReady;
+  }
+  catch (error) {
+    // Manual tracking is the whole library for accounts without imports.
+    if (!aborted(error) && state.user && generation === state.generation && request === state.libraryRequest) {
+      state.libraryLoading = false; state.libraryReady = null; state.libraryFailed = true;
+      if (privateView()) { renderShell(); renderCollection(); }
+    }
+    throw error;
+  }
+  if (!state.user || generation !== state.generation || request !== state.libraryRequest) return;
+  state.libraryLoading = false; state.libraryReady = null; state.libraryFailed = false;
   const { steam, psn } = splitBySource(library);
   state.library = steam; state.psnLibrary = psn; state.genres = genreBreakdown(steam); state.statuses = indexStatuses(statuses);
   renderShell(); if (privateView()) renderCollection();
@@ -501,7 +529,7 @@ function navigate(view, remember = true) {
   Object.assign(state, { view, query: '', genre: '', filter: 'all', status: '', shown: 48 }); state.catalogRequest += 1;
   if (view !== 'library') state.platform = 'steam';
   $('#search').value = ''; $('#genre').value = ''; clearTimeout(state.searchTimer); renderShell();
-  focusHeading($('#welcome').hidden ? $('#page-title') : $('#welcome-title'));
+  if (sessionReady) focusHeading($('#welcome').hidden ? $('#page-title') : $('#welcome-title'));
   if (view === 'feed') return feed.load(); else if (view === 'news') return news.load();
   else if (view === 'notifications') return notifications.load();
   else if (view === 'replay') return replay.load();
@@ -547,7 +575,7 @@ document.querySelectorAll('[data-view]').forEach((node) => node.addEventListener
 document.querySelectorAll('[data-filter]').forEach((node) => node.addEventListener('click', () => { state.filter = node.dataset.filter; state.shown = 48; renderCollection(); }));
 $('#status-filter').addEventListener('change', (event) => { state.status = event.target.value; state.shown = 48; renderCollection(); });
 document.addEventListener('status-changed', () => {
-  if (privateView()) renderCollection();
+  if (privateView()) { updateGenres(); renderShell(); renderCollection(); }
   else if (state.view === 'replay') void replay.load();
   else if (state.view === 'profile' && state.user?.id === userFromHash(location.hash)) void profile.open(state.user.id);
 });
@@ -615,6 +643,7 @@ async function applyDemo() {
   } catch { /* not the demo, or config unreachable: behave normally */ }
 }
 async function start() {
+  $('#page-loading-label').textContent = `Loading ${PAGE_COPY[state.view]?.tab || 'PlayGraph'}…`;
   await applyDemo();
   const loginError = new URLSearchParams(location.search).get('login_error');
   if (loginError === 'invite') {
@@ -626,14 +655,19 @@ async function start() {
   if (steamConnected) history.replaceState(null, '', '/app');
   try {
     const session = await api('/auth/session', { anonymous: true });
-    if (session) {
-      acceptSession(session); sessionChannel?.postMessage('session-changed');
-      renderShell(); $('#games').replaceChildren(loadingState('Loading your library…')); await loadLibrary();
-      // Straight back from connecting Steam: start the first sync for them.
-      if (steamConnected && state.hasSteam) { notify('Steam connected. Bringing in your library now.'); void syncLibrary(); }
-      else if (state.user && state.hasSteam && !demo.on) void pollSync(`sync-json-user-${state.user.id}`, true);
-    } else { renderShell(); await loadCatalog(); }
-  } catch (error) { report(error); if (!state.user) { renderShell(); await loadCatalog(); } }
+    if (session) { acceptSession(session); sessionChannel?.postMessage('session-changed'); }
+  } catch (error) { report(error); }
+  renderShell();
+  // Reveal the selected page's loader without waiting for unrelated library data.
+  const library = state.user ? loadLibrary() : Promise.resolve();
+  const userId = userFromHash(location.hash);
+  const page = userId ? showProfile(userId) : navigate(state.view, false);
+  const detail = /^#(review|game)=/.test(location.hash) ? openLinkedReview() : Promise.resolve();
+  sessionReady = true;
+  document.body.classList.remove('app-booting'); $('#page-loading').hidden = true;
+  try { await Promise.all([library, page, detail]); } catch (error) { report(error); }
+  if (steamConnected && state.user && state.hasSteam) { notify('Steam connected. Bringing in your library now.'); void syncLibrary(); }
+  else if (state.user && state.hasSteam && !demo.on) void pollSync(`sync-json-user-${state.user.id}`, true);
 }
 let linkRequest = 0;
 async function openLinkedReview() {
@@ -662,6 +696,3 @@ function showProfile(id) {
 }
 window.addEventListener('hashchange', () => void openLinkedReview());
 await start();
-sessionReady = true;
-await openLinkedReview();
-document.body.classList.remove('app-booting'); $('#page-loading').hidden = true;

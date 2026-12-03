@@ -39,7 +39,15 @@
 .account-form label { display:flex; gap:var(--s-2); align-items:flex-start; font-size:var(--text-ui); margin-top:var(--s-4); }
 #link-context { margin-bottom:var(--s-5); }
 #link-context .button { margin-top:var(--s-4); }
-#clerk-sign-in { max-width:100%; }
+/* Clerk's default card is wider than the padded sign-in column. */
+#clerk-sign-in, #clerk-sign-in .cl-rootBox, #clerk-sign-in .cl-cardBox { width:100%; max-width:100%; min-width:0; }
+#clerk-sign-in .cl-card { margin:0; padding:0; box-shadow:none; }
+#clerk-sign-in .cl-footer { margin-top:var(--s-5); padding-top:var(--s-4); background:none; border-top:1px solid var(--rule); }
+#clerk-sign-in .cl-formFieldInput, #clerk-sign-in .cl-socialButtonsBlockButton {
+  min-height:44px; border:1px solid var(--rule-strong); background:var(--paper); color:var(--ink);
+}
+#clerk-sign-in .cl-formButtonPrimary { min-height:44px; }
+#clerk-sign-in :is(input, button, a):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* Sub-sections of the form are separated by rules, not nested boxes. */
 .account-steam, .account-psn { margin:var(--s-5) 0 0; padding-top:var(--s-4); border-top:1px solid var(--rule); }
 .account-steam h3, .account-psn h3 { font-size:var(--text-body); line-height:22px; font-weight:700; margin-bottom:var(--s-2); }

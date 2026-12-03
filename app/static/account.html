@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D1117">
   <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PlayGraph">
+  <meta property="og:title" content="PlayGraph | Your games. Your reviews.">
+  <meta property="og:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta property="og:url" content="https://playgraph.games/account">
+  <meta property="og:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PlayGraph | Your games. Your reviews.">
+  <meta name="twitter:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta name="twitter:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
   <meta name="description" content="Sign in to PlayGraph to rate games and write reviews.">
   <title>Sign in | PlayGraph</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
@@ -38,7 +53,7 @@
     <section class="account-intro" aria-labelledby="account-title">
       <div class="account-hero">
         <h1 id="account-title">Sign in to PlayGraph</h1>
-        <p class="account-lede">Rate games, write reviews, and connect Steam so every review shows how long you actually played.</p>
+        <p class="account-lede">Create an account to track games and write reviews. Steam is optional. Choose a play status to add games to your library without entering hours.</p>
       </div>
       <p class="account-note">Already have a Steam beta library? Sign in with Steam first, then connect a PlayGraph sign-in to keep your games and reviews together. Creating a separate account does not transfer them.</p>
       <a id="steam-access" class="account-steam-link" href="/auth/steam/login?ui=1">Use your existing Steam beta account</a>
@@ -66,8 +81,8 @@
         <h2>You’re signed in</h2>
         <p id="signed-in-name"></p>
         <div id="steam-connect" class="account-steam" hidden>
-          <h3>Connect Steam</h3>
-          <p>Connect Steam so your reviews can show verified hours. You confirm on Steam and come straight back.</p>
+          <h3>Connect Steam (optional)</h3>
+          <p>You can already track games and write unverified reviews. Connect Steam to import your library and sync verified play data for new reviews. Existing reviews keep their original stats. You confirm on Steam and come straight back.</p>
           <button id="connect-steam" type="button" class="button secondary">Connect Steam</button>
         </div>
         <label id="link-confirmation" hidden><input id="confirm-link" type="checkbox"> Keep this Steam library and use the sign-in shown above to access it.</label>

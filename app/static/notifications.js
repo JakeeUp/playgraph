@@ -1,8 +1,8 @@
-import { $, el, button, timeLabel, loadingState } from './dom.js';
+import { $, el, button, timeLabel, loadingState, emptyState, aborted } from './dom.js';
 import { notificationText, profileHref } from './social.js';
 
 export function createNotifications(state, api, gameDialog, report) {
-  let timer = null; let epoch = 0; let loading = false; let latest = 0; let offset = 0;
+  let timer = null; let epoch = 0; let loading = false; let loaded = false; let latest = 0; let offset = 0;
   const badge = (count) => {
     $('#notification-count').textContent = count > 99 ? '99+' : String(count);
     $('#notification-count').hidden = !count;
@@ -24,7 +24,10 @@ export function createNotifications(state, api, gameDialog, report) {
   async function load(more = false) {
     if (loading || !state.user) return;
     const token = epoch; loading = true;
-    if (!more && !$('#notification-items').children.length) $('#notification-items').replaceChildren(loadingState('Loading notifications…'));
+    const firstLoad = !more && offset === 0;
+    const list = $('#notification-items'); list.setAttribute('aria-busy', 'true');
+    $('#notifications-more').disabled = true;
+    if (firstLoad) list.replaceChildren(loadingState('Loading notifications…'));
     try {
       const data = await api(`/me/notifications?limit=20&offset=${more ? offset : 0}`);
       if (token !== epoch) return;
@@ -32,12 +35,18 @@ export function createNotifications(state, api, gameDialog, report) {
       $('#notification-items').append(...data.items.map(row));
       if (!data.total) $('#notification-items').append(el('p', 'empty-message', 'No notifications yet. Your next likes, replies and follows will show up here.'));
       offset += data.items.length; latest = data.latest_id; badge(data.unread_count);
+      loaded = true;
       $('#notifications-more').hidden = offset >= data.total;
       $('#notifications-read').disabled = !data.unread_count;
       $('#notification-status').textContent = '';
     } catch (error) {
-      if (token === epoch) { $('#notification-status').textContent = 'Could not load notifications. Try Refresh.'; report(error); }
-    } finally { if (token === epoch) loading = false; }
+      if (token !== epoch || aborted(error)) return;
+      if (firstLoad) list.replaceChildren(emptyState({ kind: 'error', title: 'Could not load notifications',
+        text: 'Check your connection, then try again.', actions: [button('Try again', 'button secondary', () => void load())] }));
+      $('#notification-status').textContent = 'Could not load notifications. Try Refresh.'; report(error);
+    } finally {
+      if (token === epoch) { loading = false; list.removeAttribute('aria-busy'); $('#notifications-more').disabled = false; }
+    }
   }
   async function poll(token) {
     try {
@@ -46,14 +55,15 @@ export function createNotifications(state, api, gameDialog, report) {
         if (token !== epoch) return;
         badge(data.unread_count);
         // Preserve the page position while someone is reading older notifications.
-        if (state.view === 'notifications' && offset <= 20) await load();
+        if (state.view === 'notifications' && loaded && offset <= 20) await load();
       }
     } catch { /* A transient polling failure keeps the last count. Refresh can be retried. */ }
     if (token === epoch && state.user) timer = setTimeout(() => void poll(token), 30000);
   }
   function clear() {
-    epoch += 1; clearTimeout(timer); loading = false; latest = 0; offset = 0; badge(0);
-    $('#notification-items').replaceChildren(); $('#notification-status').textContent = '';
+    epoch += 1; clearTimeout(timer); loading = false; loaded = false; latest = 0; offset = 0; badge(0);
+    $('#notification-items').replaceChildren(); $('#notification-items').removeAttribute('aria-busy');
+    $('#notifications-more').disabled = false; $('#notification-status').textContent = '';
   }
   function start() { clear(); void poll(epoch); }
   $('#notifications-refresh').addEventListener('click', () => void load());

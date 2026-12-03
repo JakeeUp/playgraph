@@ -93,6 +93,21 @@ _PAGE = """<!doctype html>
   <meta name="theme-color" content="#0D1117">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PlayGraph">
+  <meta property="og:title" content="You're invited to PlayGraph">
+  <meta property="og:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta property="og:url" content="https://playgraph.games/join">
+  <meta property="og:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="You're invited to PlayGraph">
+  <meta name="twitter:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta name="twitter:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
   <title>{title} | PlayGraph</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/styles.css">

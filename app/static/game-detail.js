@@ -1,5 +1,5 @@
 import { genresFor, hours, countPair, achievementPercent, isPlayStationGame, playtimeLabel, hoursContext, TROPHY_GRADES } from './library.js';
-import { $, el, button, cover, heroArt, demo, steamLink, timeLabel, formError, numbered, copyText, stamp, hoursBar } from './dom.js';
+import { $, el, button, cover, heroArt, demo, steamLink, timeLabel, formError, numbered, copyText, stamp, hoursBar, loadingState } from './dom.js';
 import { createRatingPicker, starDisplay } from './rating.js';
 import { authorLink, reportControl } from './profile.js';
 import { STATUSES, withStatus } from './status.js';
@@ -16,6 +16,9 @@ export function statCell(label, value, className = '') {
 // plain note. Steam and PlayStation numbers are never added together.
 function renderStats(state, game, entry, psnEntry) {
   const stats = el('dl', 'detail-stats'); const software = game.content_kind === 'software';
+  if (state.user && state.libraryFailed) {
+    stats.append(statCell('Your play data', 'Could not load. Retry your library.')); return stats;
+  }
   if (entry) {
     const pct = achievementPercent(entry);
     stats.append(statCell(software ? 'Time used' : 'Played', `${hours(entry.playtime_minutes)} h`, entry.playtime_minutes > 0 ? 'played' : ''),
@@ -56,6 +59,15 @@ export function createGameDialog(state, api, report = () => {}) {
     const request = ++requestId; content.replaceChildren();
     if (!dialog.open) pageTitle = document.title;
     document.title = `${game.name} | PlayGraph`;
+    if (state.libraryLoading && state.libraryReady) {
+      content.replaceChildren(loadingState('Loading your game data…'));
+      if (!dialog.open) dialog.showModal(); $('#close-dialog').focus();
+      while (state.libraryLoading && state.libraryReady) {
+        await state.libraryReady.catch(() => {});
+        if (request !== requestId) return;
+      }
+      content.replaceChildren();
+    }
     const entry = state.library.find((row) => row.game.id === game.id);
     // PlayStation numbers live on their own entry and are shown on their own
     // lines; they are never added to Steam hours or achievements.
@@ -74,7 +86,7 @@ export function createGameDialog(state, api, report = () => {}) {
     if (psnEntry?.trophies) aside.append(trophyGrades(psnEntry.trophies));
     const { fields, platforms } = renderMetadata(game, software, playstation);
     const about = el('div', 'detail-about');
-    info.append(fields, about, ...(game.catalog_source === 'igdb' ? [el('p', 'helper', 'Added from IGDB. Reviews have no verified hours until a linked store supplies them.')] : syncNotes(entry, psnEntry, playstation)));
+    info.append(fields, about, ...(game.catalog_source === 'igdb' ? [el('p', 'helper', 'Added from IGDB. Track or review it without a platform link. New reviews show verified play data only when a linked platform has synced this game. Existing reviews keep their original stats.')] : syncNotes(entry, psnEntry, playstation)));
     void loadDetails(game, request, { platforms, fields, about });
     header.append(info); main.append(header); profile.append(aside, main);
     // The page opens on the game's own art, darkened into the room.
@@ -110,7 +122,7 @@ export function createGameDialog(state, api, report = () => {}) {
     let saved = state.statuses?.get(game.id)?.status || ''; select.value = saved;
     const problem = el('p', 'form-error'); problem.setAttribute('role', 'alert'); problem.hidden = true;
     const field = el('span', 'select'); field.append(select);
-    wrap.append(label, field, problem);
+    wrap.append(label, field, problem, el('p', 'helper', 'Choose a status to track this game in your library. Manual tracking adds no hours or verified stamp.'));
     if (demo.on) { select.disabled = true; wrap.append(el('p', 'helper', 'The demo is read-only.')); return wrap; }
     select.addEventListener('change', async () => {
       const chosen = select.value; select.disabled = true; problem.hidden = true;
@@ -190,7 +202,7 @@ export function createGameDialog(state, api, report = () => {}) {
     const writeSection = el('section', 'write-review');
     if (createdReview && state.user) showOwnReview(createdReview, editRequested);
     else if (state.user) writeSection.append(el('p', 'helper', 'Checking for your review…'));
-    else writeSection.append(el('h3', '', 'Sign in to review this game'), el('p', 'muted', 'Your rating and review go here. Connect Steam and it shows your hours too.'), steamLink());
+    else writeSection.append(el('h3', '', 'Sign in to review this game'), el('p', 'muted', 'Create an account to track games and write reviews. Steam is optional. No verified stamp or hours appear without synced platform data.'), steamLink());
     const section = el('section', 'reviews-section');
     if (threadReview) section.append(el('h3', '', 'Review discussion'));
     section.append(el('p', 'helper', threadReview ? 'Comments on this review are public.' : 'Most verified playtime first. Review stats reflect the moment of posting.'));
@@ -251,7 +263,7 @@ export function createGameDialog(state, api, report = () => {}) {
         if (!offset && reviews.length < 20) ratingSummary(ratings, reviews);
         if (!offset && !reviews.length) {
           const empty = el('div', 'review-empty'); empty.append(el('strong', '', 'No reviews for this game.'),
-            el('span', '', 'Be the first. Your hours are attached automatically.'));
+            el('span', '', 'Be the first. You can review without a platform link. Verified stats appear only when available.'));
           list.append(empty);
         }
         offset += reviews.length; more.hidden = reviews.length < 20; more.textContent = 'More reviews';

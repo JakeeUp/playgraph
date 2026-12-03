@@ -5,7 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D1117">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="A game library with reviews. Connect Steam and each review shows how long you actually played.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PlayGraph">
+  <meta property="og:title" content="PlayGraph | Your games. Your reviews.">
+  <meta property="og:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta property="og:url" content="https://playgraph.games/app">
+  <meta property="og:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PlayGraph | Your games. Your reviews.">
+  <meta name="twitter:description" content="Track games and share reviews. Steam is optional. Linked platforms can add verified playtime.">
+  <meta name="twitter:image" content="https://playgraph.games/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="PlayGraph. Your games. Your reviews. Track, review, and share what you play.">
+  <meta name="description" content="Track games and write reviews. Steam is optional. Linked platforms can add verified playtime.">
   <title>Games | PlayGraph</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
@@ -58,7 +73,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
-      <div id="page-loading" class="loading-state" role="status"><span class="loading-ring" aria-hidden="true"></span><span>Loading PlayGraph…</span></div>
+      <div id="page-loading" class="loading-state" role="status"><span class="loading-ring" aria-hidden="true"></span><span id="page-loading-label">Loading PlayGraph…</span></div>
       <div id="notice" class="notice" role="status" hidden></div>
       <div id="error-notice" class="notice error" role="alert" hidden></div>
       <section class="page-heading">
@@ -73,7 +88,7 @@
           <div class="welcome-copy">
             <p class="micro">Verified playtime reviews</p>
             <h1 id="welcome-title">Reviews that know your hours.</h1>
-            <p class="lede">Every review on PlayGraph carries the reviewer&rsquo;s real Steam playtime. Two hundred hours in, or twenty minutes before a refund? Now you can tell.</p>
+            <p class="lede">Track what you play and share what you think. Create an account without Steam. Reviews show verified play data only when a linked platform supplies it.</p>
             <div class="welcome-actions"><a href="/account" class="button primary large" data-enter>Create an account</a><a href="https://jakeeup.github.io/playgraph/" class="button secondary large" target="_blank" rel="noopener noreferrer">Try the demo</a><a href="#collection" class="text-link">Browse the catalog</a></div>
             <span id="welcome-helper" class="helper"></span>
             <dl id="front-stats" class="front-stats" hidden></dl>
@@ -87,8 +102,8 @@
         <section class="how" aria-labelledby="how-title">
           <div class="section-heading"><h2 id="how-title">How it works</h2></div>
           <ol class="how-steps">
-            <li><span class="micro">01</span><h3>Connect Steam</h3><p>Sign in, then link Steam. Your games come in with their hours and achievements.</p></li>
-            <li><span class="micro">02</span><h3>Write what you think</h3><p>Rate a game and say why. The hours you had when you posted are stamped on the review.</p></li>
+            <li><span class="micro">01</span><h3>Track your games</h3><p>Create an account, browse Explore, and choose a play status. No platform link is required.</p></li>
+            <li><span class="micro">02</span><h3>Write what you think</h3><p>Rate a game and say why. Link a platform optionally for synced games and verified play data on new reviews.</p></li>
             <li><span class="micro">03</span><h3>Read the people who played</h3><p>Game pages list reviews with the most verified hours first. Twenty minutes and two hundred hours read differently.</p></li>
           </ol>
         </section>
@@ -154,13 +169,13 @@
           <div id="filters" class="filters" hidden><div id="play-filters" class="tabs" role="group" aria-label="Play status"><button data-filter="all" class="tab selected" aria-pressed="true">All games</button><button data-filter="played" class="tab" aria-pressed="false">Played</button><button data-filter="unplayed" class="tab" aria-pressed="false">Yet to play</button></div><label class="select"><span class="sr-only">Filter by genre</span><select id="genre"><option value="">All genres</option></select></label><label class="select"><span class="sr-only">Filter by your status</span><select id="status-filter"><option value="">Any status</option><option value="want_to_play">Want to play</option><option value="playing">Playing</option><option value="completed">Completed</option><option value="paused">Paused</option><option value="dropped">Dropped</option><option value="none">No status</option></select></label></div>
           <div class="toolbar-end"><label class="select" id="catalog-sort-label" hidden><span class="sr-only">Sort the catalog</span><select id="catalog-sort"><option value="newest">Newest releases</option><option value="reviewed">Most reviewed</option><option value="name">Title: A to Z</option></select></label><label class="select" id="sort-label"><span class="sr-only">Sort games</span><select id="sort"><option value="name">Title: A to Z</option><option value="playtime">Most played</option><option value="achievements">Achievement progress</option></select></label><div class="view-toggle" role="group" aria-label="Display style"><button id="grid-view" aria-pressed="true">Grid</button><button id="list-view" aria-pressed="false">List</button></div></div>
         </div>
-        <p id="collection-note" class="collection-note">Games in the PlayGraph catalog. Connect Steam to see your own collection.</p>
+        <p id="collection-note" class="collection-note">Games in the PlayGraph catalog. Create an account to track your own collection. Steam is optional.</p>
         <div id="games" class="game-grid"><p class="empty-message">Loading games…</p></div>
         <div class="load-more"><button id="load-more" class="button secondary" hidden>Show more games</button><span id="shown-count" class="helper" role="status" aria-atomic="true"></span></div>
       </section>
       <section id="cta-band" class="cta-band" aria-labelledby="cta-title" hidden>
         <div id="cta-wall" class="cta-wall" aria-hidden="true"></div>
-        <h2 id="cta-title">Write the review your hours earned.</h2>
+        <h2 id="cta-title">Your games. Your reviews.</h2>
         <div class="cta-actions"><a href="/account" class="button inverse large" data-enter>Create an account</a></div>
         <p id="cta-note" class="cta-note">Free. Connect Steam whenever you are ready.</p>
       </section>
