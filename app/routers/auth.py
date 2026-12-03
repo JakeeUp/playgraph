@@ -8,6 +8,7 @@ import hashlib
 import logging
 import re
 import secrets
+import time
 from datetime import datetime
 from urllib.parse import urlencode
 
@@ -24,6 +25,7 @@ from app.deps import decode_session, get_current_user
 from app.models import AuthIdentity, LinkedAccount, Platform, User, utcnow
 from app import clerk_auth
 from app.beta import require_invite, steam_invited
+from app import invites
 from app.schemas import display_name
 from app.security import (LOGIN_TTL, NONCE_TTL, bound_to, clear_cookie, csrf_token, issue_session, rate_limit,
                           redis_call, secure_cookies, session_cookie_name, set_cookie, set_session_cookie,
@@ -162,6 +164,17 @@ async def revoke_previous_session(request: Request) -> None:
     await redis_call(request, "delete", state_key("provider-session", old["jti"]))
 
 
+@router.get("/invite/{token}")
+async def open_invite(token: str):
+    """A one-time beta invite link: remember it in a cookie until the friend signs up."""
+    parsed = invites.parse_invite(token)
+    if parsed is None:
+        return RedirectResponse("/app?invite=invalid", status_code=303)
+    response = RedirectResponse("/app?invite=1", status_code=303)
+    set_cookie(response, invites.cookie_name(), token, max_age=max(60, parsed[0] - int(time.time())))
+    return response
+
+
 @router.get("/steam/callback")
 async def steam_callback(request: Request, db: Session = Depends(get_db)):
     ui = request.query_params.get("ui") == "1"
@@ -173,7 +186,7 @@ async def steam_callback(request: Request, db: Session = Depends(get_db)):
     if linked:
         user = linked.user
     else:
-        require_invite(steam_invited(steam_id))
+        require_invite(steam_invited(steam_id) or await invites.spend_invite(request))
         try:
             summary = await steam.get_player_summary(steam_id)
         except (httpx.HTTPError, ValueError):
