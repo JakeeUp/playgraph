@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -164,13 +164,28 @@ async def revoke_previous_session(request: Request) -> None:
     await redis_call(request, "delete", state_key("provider-session", old["jti"]))
 
 
-@router.get("/invite/{token}")
+@router.get("/join", response_class=HTMLResponse)
+async def join():
+    """Where a refused sign-up lands: paste an invite link, then sign in again."""
+    return HTMLResponse(invites.join_page())
+
+
+@router.get("/invite/redeem", response_class=HTMLResponse)
+async def redeem_invite(link: str = ""):
+    """The paste form: accept a full invite link or a bare token on any browser."""
+    token = invites.token_from(link)
+    if token is None or invites.parse_invite(token) is None:
+        return HTMLResponse(invites.invalid_page(), status_code=400)
+    return RedirectResponse(f"/auth/invite/{token}", status_code=303)
+
+
+@router.get("/invite/{token}", response_class=HTMLResponse)
 async def open_invite(token: str):
-    """A one-time beta invite link: remember it in a cookie until the friend signs up."""
+    """A one-time beta invite link: save it in this browser and offer sign-in right here."""
     parsed = invites.parse_invite(token)
     if parsed is None:
-        return RedirectResponse("/app?invite=invalid", status_code=303)
-    response = RedirectResponse("/app?invite=1", status_code=303)
+        return HTMLResponse(invites.invalid_page(), status_code=400)
+    response = HTMLResponse(invites.invited_page())
     set_cookie(response, invites.cookie_name(), token, max_age=max(60, parsed[0] - int(time.time())))
     return response
 

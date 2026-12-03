@@ -15,8 +15,10 @@ never need an invite, and nothing here changes the invite lists themselves.
 """
 import argparse
 import base64
+import html
 import hashlib
 import hmac
+import re
 import secrets
 import time
 
@@ -72,6 +74,82 @@ async def spend_invite(request: Request) -> bool:
     expires, nonce = parsed
     ttl = max(60, expires - int(time.time()) + 60)
     return bool(await redis_call(request, "set", state_key("invite", nonce), "used", nx=True, ex=ttl))
+
+
+TOKEN_SHAPE = re.compile(r"^[0-9]{1,12}\.[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{1,64}$")
+
+
+def token_from(text: str) -> str | None:
+    """Accept a pasted invite link or bare token; return the token if it is well formed."""
+    candidate = (text or "").strip().rstrip("/").rsplit("/", 1)[-1].split("?", 1)[0]
+    return candidate if TOKEN_SHAPE.match(candidate) else None
+
+
+_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0D1117">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>{title} | PlayGraph</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/account.css">
+</head>
+<body>
+  <header class="account-header">
+    <div class="frame">
+      <a class="brand" href="/app">PlayGraph</a>
+      <a href="/app">Browse games</a>
+    </div>
+  </header>
+  <main class="plain-page frame not-found">
+    <div class="not-found-content">
+{body}
+    </div>
+  </main>
+</body>
+</html>
+"""
+
+_PASTE_FORM = """      <form method="get" action="/auth/invite/redeem">
+        <p><label for="invite-link">Paste your invite link</label></p>
+        <p><input id="invite-link" name="link" type="url" inputmode="url" autocomplete="off"
+             placeholder="https://playgraph.games/auth/invite/..." required></p>
+        <p><button class="button primary" type="submit">Use invite</button></p>
+      </form>"""
+
+_IN_APP_TIP = """      <p>Opened this inside Discord, Instagram or another app? Copy the link into
+        Safari or Chrome and sign in there.</p>"""
+
+
+def page(title: str, body: str) -> str:
+    return _PAGE.format(title=html.escape(title), body=body)
+
+
+def invited_page() -> str:
+    return page("You're invited", f"""      <p class="micro">Private beta</p>
+      <h1 class="not-found-title">You're invited to PlayGraph</h1>
+      <p>Your invite is saved in this browser. Sign in below to create your account.
+        It works once, for one new account.</p>
+      <p><a class="button primary" href="/auth/steam/login?ui=1">Sign in with Steam</a></p>
+      <p><a class="button" href="/account">Sign in with Google or email</a></p>
+{_IN_APP_TIP}""")
+
+
+def join_page(note: str = "") -> str:
+    lead = html.escape(note, quote=False) if note else "PlayGraph is in a private beta."
+    return page("Join PlayGraph", f"""      <p class="micro">Private beta</p>
+      <h1 class="not-found-title">Have an invite?</h1>
+      <p>{lead} If someone sent you an invite link, paste it here, then sign in again
+        on this browser.</p>
+{_PASTE_FORM}""")
+
+
+def invalid_page() -> str:
+    return join_page("That invite link isn't valid or has expired. Ask for a new one, or paste a different link.")
 
 
 def link(token: str) -> str:

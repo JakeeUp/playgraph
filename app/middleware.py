@@ -78,6 +78,9 @@ def security_headers(path: str, status: int, content_type: str) -> dict[str, str
         headers["Content-Security-Policy"] = APP_CSP
     elif path == "/account":
         headers["Content-Security-Policy"] = account_csp()
+    elif (path == "/auth/join" or path.startswith("/auth/invite/")) and content_type.startswith("text/html"):
+        # Invite and join pages: plain HTML with the site stylesheets, no scripts.
+        headers["Content-Security-Policy"] = NOT_FOUND_CSP
     elif status == 404 and content_type.startswith("text/html"):
         # The not-found page: its own stylesheet, fonts and icon, and no script.
         headers["Content-Security-Policy"] = NOT_FOUND_CSP
