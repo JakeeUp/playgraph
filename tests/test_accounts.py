@@ -1,4 +1,5 @@
 """Signed synthetic Clerk tokens; no credentials or real provider requests."""
+import asyncio
 import base64
 import json
 import time
@@ -192,3 +193,34 @@ def test_signing_out_ends_every_session_on_that_provider_session_at_once(account
                                                   "X-CSRF-Token": session["csrf_token"]}).status_code == 204
     # No grace window after a PlayGraph sign-out: the remembered liveness is gone.
     assert a.client.get("/me/library", headers=bearer(first)).status_code == 401
+
+
+@pytest.mark.parametrize("problem,status", [(None, None), ("revoked", 401), ("banned", 401), ("outage", 503)])
+def test_live_account_checks_overlap_but_still_require_both_valid_records(accounts, monkeypatch, problem, status):
+    a = accounts
+    if problem == "revoked":
+        a.status["state"] = problem
+    elif problem:
+        a.status[problem] = True
+    live = clerk_auth.backend
+
+    async def run():
+        requested, both = set(), asyncio.Event()
+
+        async def backend(path, method="GET"):
+            requested.add(path)
+            if len(requested) == 2:
+                both.set()
+            await asyncio.wait_for(both.wait(), 1)
+            return await live(path, method)
+
+        monkeypatch.setattr(clerk_auth, "backend", backend)
+        if status is None:
+            assert (await clerk_auth.active_account("sess_one", "user_one"))["id"] == "user_one"
+        else:
+            with pytest.raises(HTTPException) as error:
+                await clerk_auth.active_account("sess_one", "user_one")
+            assert error.value.status_code == status
+        assert requested == {"/sessions/sess_one", "/users/user_one"}
+
+    asyncio.run(run())

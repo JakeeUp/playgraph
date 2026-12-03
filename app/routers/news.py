@@ -10,7 +10,8 @@ Two sources, each refreshed on its own clock and shared by every visitor:
 Each source's last good result is saved in Redis so an API restart does not
 spend a request, and when a source fails its saved copy is served while the
 next attempt waits out a cooldown, instead of every page view retrying. The
-page reads the merged list a page at a time, newest first, and anything older
+Cached headlines are returned before a due refresh runs in the background.
+The page reads the merged list a page at a time, newest first, and anything older
 than MAX_AGE is left out so the feed stays current.
 """
 import asyncio
@@ -21,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from redis.exceptions import RedisError
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
@@ -71,13 +72,27 @@ async def _write(store, key: str, saved: dict) -> None:
             pass
 
 
-async def _latest(store, name: str, fetch: Callable[[], Awaitable[list]]) -> list | None:
-    """The source's saved items, refreshed first when due. None if it has never succeeded."""
+def _due(saved: dict, name: str, now: float) -> bool:
+    return now - saved.get("fetched_at", 0) >= REFRESH[name] and now - saved.get("failed_at", 0) >= RETRY
+
+
+async def _latest(store, name: str, fetch: Callable[[], Awaitable[list]],
+                  background: BackgroundTasks | None = None) -> list | None:
+    """Serve saved public items immediately; coalesce a due refresh behind the response."""
     # Retire Steam results that were selected from private library activity.
     key = f"{PREFIX}:news:{name}" + (":public-curated-v2" if name == "steam" else "")
+    if background is not None:
+        saved, now = await _read(store, key), time.time()
+        if now - saved.get("fetched_at", 0) >= KEEP:
+            saved.pop("items", None)
+        if _due(saved, name, now) and not _locks[name].locked():
+            background.add_task(_latest, store, name, fetch)
+        return saved.get("items")
     async with _locks[name]:
         saved, now = await _read(store, key), time.time()
-        if now - saved.get("fetched_at", 0) >= REFRESH[name] and now - saved.get("failed_at", 0) >= RETRY:
+        if now - saved.get("fetched_at", 0) >= KEEP:
+            saved.pop("items", None)
+        if _due(saved, name, now):
             try:
                 async with asyncio.timeout(FETCH_DEADLINE):
                     saved = {"items": await fetch(), "fetched_at": now}
@@ -130,13 +145,20 @@ def _without_restricted(items):
     return [item for item in items if item.get("appid") not in hidden]
 
 
-@router.get("/news")
-async def gaming_news(request: Request, offset: int = Query(0, ge=0, le=1000)):
-    store = app_store(request)
-    sources = [_latest(store, "steam", _steam)]
+async def latest_sources(store, background: BackgroundTasks | None = None):
+    sources = [_latest(store, "steam", _steam, background)]
     if news.configured():
-        sources.append(_latest(store, "apitube", _apitube))
+        sources.append(_latest(store, "apitube", _apitube, background))
     results = await asyncio.gather(*sources)
+    # One cold or unavailable source must not hold back another source's saved headlines.
+    if background is not None and all(items is None for items in results):
+        return await latest_sources(store)
+    return results
+
+
+@router.get("/news")
+async def gaming_news(request: Request, background_tasks: BackgroundTasks, offset: int = Query(0, ge=0, le=1000)):
+    results = await latest_sources(app_store(request), background_tasks)
     if all(items is None for items in results):
         raise HTTPException(502, "News is unavailable right now. Try again later.")
     cutoff = time.time() - MAX_AGE
