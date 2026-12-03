@@ -17,6 +17,7 @@ from app.config import settings
 from app.database import engine
 from app.migrations import require_current_schema
 from app.demo import DemoGuard
+from app.legacy_host import LegacyHostRedirect, parse_hosts
 from app.memory_store import MemoryStore
 from app.routers import accounts, auth, catalog, demo, explore, feed, library, news, psn, reviews, social
 from app.middleware import SecurityMiddleware
@@ -89,6 +90,9 @@ app.add_middleware(CompressionMiddleware)
 app.add_middleware(DemoGuard)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=[urlsplit(settings.app_base_url).hostname],
                    www_redirect=False)
+# Outside the host check, so links to a retired hostname redirect instead of 400.
+app.add_middleware(LegacyHostRedirect, hosts=parse_hosts(settings.legacy_hosts),
+                   target_origin=settings.app_base_url)
 app.add_middleware(SecurityMiddleware)
 
 
