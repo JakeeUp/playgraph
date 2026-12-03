@@ -26,7 +26,8 @@ def test_genuine_link_parses_and_tampering_fails():
     head, mid, sig = token.split(".")
     assert invites.parse_invite(f"{int(head) + 1}.{mid}.{sig}", now=1_000_000) is None
     assert invites.parse_invite(f"{head}.{mid}x.{sig}", now=1_000_000) is None
-    assert invites.parse_invite(f"{head}.{mid}.{sig[:-1]}A", now=1_000_000) is None
+    bad_sig = ("B" if sig[0] == "A" else "A") + sig[1:]
+    assert invites.parse_invite(f"{head}.{mid}.{bad_sig}", now=1_000_000) is None
     assert invites.parse_invite("not-a-token") is None
     assert invites.parse_invite(token, now=expires) is None  # expired
 
