@@ -2,9 +2,10 @@
 from datetime import timedelta
 
 from sqlalchemy import and_, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
-from app.models import Notification, User, utcnow
+from app.models import Game, Notification, Review, User, utcnow
+from app.schemas import GameOut
 from app.visibility import blocked_either_way, not_hidden, reposter_reachable
 
 RETENTION_DAYS = 90
@@ -53,6 +54,19 @@ def inbox(db: Session, recipient: int, limit: int, offset: int) -> dict:
         items.append({"id": row.id, "kind": row.kind, "review_id": row.review_id, "comment_id": row.comment_id,
                       "created_at": row.created_at, "actor_count": row.actor_count,
                       "actors": [dict(actor._mapping) for actor in actors], "unread_count": row.unread_count})
+    actor_ids = {actor["id"] for item in items for actor in item["actors"]}
+    avatars = {person.id: person.avatar_url for person in db.query(User)
+               .options(load_only(User.id, User.avatar_key))
+               .filter(User.id.in_(actor_ids), reposter_reachable(recipient))} if actor_ids else {}
+    review_ids = {item["review_id"] for item in items if item["review_id"] is not None}
+    games = {review_id: GameOut.model_validate(game).model_dump(mode="json")
+             for review_id, game in db.query(Review.id, Game).join(Game, Game.id == Review.game_id)
+             .filter(Review.id.in_(review_ids), Game.excluded.is_(False),
+                     not_hidden(Review.user_id, recipient))} if review_ids else {}
+    for item in items:
+        for actor in item["actors"]:
+            actor["avatar_url"] = avatars.get(actor["id"])
+        item["game"] = games.get(item["review_id"])
     return {"items": items, "total": grouped.count(), "unread_count": unread_count(db, recipient),
             "latest_id": latest}
 

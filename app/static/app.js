@@ -1,7 +1,7 @@
 import { genresFor, hours, integer, achievementPercent, selectLibrary, summarize, genreBreakdown,
   splitBySource, playStationSummary, playtimeLabel, plural, hoursContext } from './library.js';
 import { $, el, button, steamLink, demo, cover, coverWall, backdropGames, aborted, numbered, setNumbers, timeLabel, skeletonGrid, emptyState,
-  stamp, hoursBar, loadingState } from './dom.js';
+  receipt, hoursBar, loadingState } from './dom.js';
 import { starDisplay } from './rating.js';
 import { createGameDialog } from './game-detail.js';
 import { createFeed } from './feed.js';
@@ -17,7 +17,7 @@ import { createGameSearch } from './game-search.js';
 import { createNotifications } from './notifications.js';
 import { createReplay } from './replay.js';
 import { STATUSES, statusLabel, indexStatuses, manualShelf, selectShelf, statusCounts } from './status.js';
-import { accessibility, focusHeading } from './accessibility.js';
+import { accessibility, focusHeading, paintWallPause } from './accessibility.js';
 
 // Page copy per view. pageKey() folds the signed-out library and playtime
 // views into the welcome copy, which is what they have always shown. `tab`
@@ -184,6 +184,8 @@ function renderShell() {
   $('#page-title').textContent = own && first && pageKey() === 'library' && !software ? `${first}’s library` : copy.title;
   $('#page-subtitle').textContent = onPsn
     ? 'Your PlayStation games: trophies, and PS4 and PS5 hours when your PSN privacy settings share them.' : copy.subtitle;
+  // The issue line under the masthead names the section, like a magazine.
+  $('#masthead-issue').textContent = isProfile ? 'Profile' : copy.tab;
   // An open game page owns the tab title until it closes.
   if (!$('#game-dialog').open && !isProfile) document.title = `${copy.tab} | PlayGraph`;
   $('#collection-title').textContent = onPsn ? 'Your PlayStation games' : own ? shelf.own : shelf.catalog;
@@ -221,16 +223,10 @@ function selectPlatform(platform) {
 // covers from the latest eight; and four more as plain rows. Loaded once;
 // with no reviews yet those parts just stay hidden.
 let frontReviewsLoaded = false;
+// Stars over the opinion, the way every review sheet starts.
 function reviewStars(review) {
   const wrap = el('span', 'review-rating'); wrap.append(starDisplay(review.rating));
   wrap.setAttribute('role', 'img'); wrap.setAttribute('aria-label', `Rated ${review.rating} out of 5`); return wrap;
-}
-// The stamp when the review has verified hours, a plain note when it does not.
-function reviewProof(review) {
-  const line = el('div', 'review-proof');
-  if (review.verified_playtime_minutes != null) line.append(stamp(`${hours(review.verified_playtime_minutes)} h verified`));
-  else line.append(el('span', 'helper', 'No verified hours'));
-  line.append(reviewStars(review)); return line;
 }
 function frontArt(game, className = 'front-cover') {
   const art = button('', className, () => gameDialog.open(game)); art.setAttribute('aria-label', `Open ${game.name}`); art.append(cover(game)); return art;
@@ -243,8 +239,10 @@ function reviewedLine(review, game) {
 }
 function frontRow({ review, game }, className) {
   const row = el('article', className); const body = el('div', 'front-body');
-  body.append(reviewedLine(review, game), reviewProof(review));
+  // The review sheet order: art, then stars and the opinion, then the receipt.
+  body.append(reviewedLine(review, game), reviewStars(review));
   if (review.body) body.append(el('p', 'front-review-body', review.body));
+  body.append(receipt(review));
   row.append(frontArt(game), body); return row;
 }
 // One cover in the straight row under the lettered list, captioned like a
@@ -254,7 +252,7 @@ function tickerItem({ review, game }) {
   const first = (review.author_name || 'A player').split(' ')[0];
   const caption = el('span', 'ticker-caption');
   caption.append(el('span', 'ticker-name', game.name), numbered('span', '', review.verified_playtime_minutes != null
-    ? `${first}, ${hours(review.verified_playtime_minutes)} h verified` : `${first}, no verified hours`));
+    ? `${first}, ${hours(review.verified_playtime_minutes)} h verified` : `${first}, written review`));
   item.setAttribute('aria-label', `Open ${game.name}, reviewed by ${first}`);
   item.append(caption); return item;
 }
@@ -276,7 +274,7 @@ async function proofContext({ review, game }, card) {
   try {
     const reviews = await api(`/games/${game.id}/reviews?limit=20&offset=0`, { anonymous: true });
     const context = hoursContext(review.verified_playtime_minutes, (reviews || []).map((row) => row.verified_playtime_minutes));
-    if (context && card.isConnected) card.querySelector('.review-proof').after(hoursBar(context));
+    if (context && card.isConnected) card.querySelector('.review-proof')?.append(hoursBar(context));
   } catch { /* the stamp alone still says it */ }
 }
 function updateGenres() {
@@ -342,9 +340,16 @@ function setHero(games) {
   heading.classList.toggle('public-backdrop', publicPage);
   if (heading.dataset.hero === key) return;
   heading.dataset.hero = key; heading.querySelector('.cover-wall')?.remove();
-  heading.classList.toggle('has-hero', Boolean(key));
+  heading.classList.toggle('has-hero', Boolean(key)); heading.classList.toggle('wall-band', Boolean(key));
   if (key) heading.prepend(coverWall(list));
+  paintWallPause();
 }
+// Walls scrolled out of view stop drifting: the stylesheet pauses any band
+// marked off screen, so nothing animates where nobody can see it.
+const wallWatcher = globalThis.IntersectionObserver ? new IntersectionObserver((entries) => {
+  for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+}) : null;
+for (const band of document.querySelectorAll('.welcome-hero, .page-heading, .cta-band')) wallWatcher?.observe(band);
 // The front door and the closing band share the signed-out wall.
 function fillWalls() {
   const games = backdropGames(); const key = games.map((game) => game.id ?? game.steam_appid).join(',');

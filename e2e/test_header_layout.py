@@ -1,4 +1,4 @@
-"""Desktop header follows the Letterboxd pattern: links beside the name, search on the right."""
+"""Desktop header keeps the Journal masthead and links together, search on the right."""
 import pytest
 from playwright.sync_api import expect
 
@@ -15,6 +15,8 @@ def test_desktop_header_uses_available_width_without_overlap(app, width):
             available: header.parentElement.getBoundingClientRect().width,
             brandLeft: header.querySelector('.brand').getBoundingClientRect().left,
             brandRight: header.querySelector('.brand').getBoundingClientRect().right,
+            issueLeft: header.querySelector('.masthead-issue').getBoundingClientRect().left,
+            issueRight: header.querySelector('.masthead-issue').getBoundingClientRect().right,
             navLeft: header.querySelector('.topnav').getBoundingClientRect().left,
             navRight: header.querySelector('.topnav').getBoundingClientRect().right,
             searchWidth: header.querySelector('.search').getBoundingClientRect().width,
@@ -34,8 +36,9 @@ def test_desktop_header_uses_available_width_without_overlap(app, width):
     assert bounds["width"] == bounds["available"]
     assert width - 24 <= bounds["width"] <= width
     assert bounds["brandLeft"] == 32
-    assert bounds["navLeft"] - bounds["brandRight"] < 80
-    assert bounds["searchLeft"] - bounds["navRight"] > bounds["navLeft"] - bounds["brandRight"]
+    assert 0 <= bounds["issueLeft"] - bounds["brandRight"] < 32
+    assert 0 <= bounds["navLeft"] - bounds["issueRight"] < 80
+    assert bounds["searchLeft"] - bounds["navRight"] > bounds["navLeft"] - bounds["issueRight"]
     assert bounds["placeholderFits"]
     assert bounds["searchWidth"] <= 320
     assert bounds["searchLeft"] + bounds["searchWidth"] / 2 > bounds["available"] / 2

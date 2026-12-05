@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitBySource, playtimeLabel, playStationSummary, reviewVerification, isPlayStationGame,
+import { splitBySource, playtimeLabel, playStationSummary, reviewVerification, reviewReceipt, isPlayStationGame,
   summarize, hours } from '../app/static/library.js';
 import { privacyNote, failureText } from '../app/static/psn-account.js';
 
@@ -43,6 +43,17 @@ test('review verification is labelled by the store it came from', () => {
     { badge: 'PlayStation', text: '13% trophies' });
   assert.deepEqual(reviewVerification({ verified_playtime_minutes: 0, verified_achievement_pct: null, verified_source: 'psn' }),
     { badge: 'PlayStation', text: `${hours(0)} h verified` });
+});
+
+test('review receipts read like receipts and use only the values frozen at posting', () => {
+  const now = new Date('2026-12-04T12:00:00Z');
+  assert.equal(reviewReceipt({ verified_playtime_minutes: null, verified_achievement_pct: null, created_at: '2026-03-04T10:00:00' }, now), null);
+  assert.equal(reviewReceipt({ verified_playtime_minutes: 18720, verified_achievement_pct: null, created_at: '2026-03-04T10:00:00' }, now),
+    `${hours(18720)} h on PC, verified at posting, Mar 4`);
+  assert.equal(reviewReceipt({ verified_playtime_minutes: 120, verified_achievement_pct: 50, verified_source: 'psn', created_at: '2025-07-09T10:00:00' }, now),
+    `${hours(120)} h on PlayStation, 50% trophies, verified at posting, Jul 9, 2025`);
+  assert.equal(reviewReceipt({ verified_playtime_minutes: null, verified_achievement_pct: 12.6, created_at: null }, now),
+    '13% achievements on PC, verified at posting');
 });
 
 test('account page explains what privacy settings let the last sync see', () => {

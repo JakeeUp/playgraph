@@ -1,5 +1,5 @@
 import { genresFor, hours, countPair, achievementPercent, isPlayStationGame, playtimeLabel, hoursContext, TROPHY_GRADES } from './library.js';
-import { $, el, button, cover, heroArt, demo, steamLink, timeLabel, formError, numbered, copyText, stamp, hoursBar, loadingState } from './dom.js';
+import { $, el, button, cover, heroArt, demo, steamLink, timeLabel, formError, numbered, copyText, receipt, loadingState } from './dom.js';
 import { createRatingPicker, starDisplay } from './rating.js';
 import { authorLink, reportControl } from './profile.js';
 import { STATUSES, withStatus } from './status.js';
@@ -327,8 +327,8 @@ export function createGameDialog(state, api, report = () => {}) {
       } catch (failure) { formError(error, failure); } finally { submit.disabled = false; if (cancelButton) cancelButton.disabled = false; }
     }); return form;
   }
-  // A review is a row, not a card: who wrote it on the left; the verified
-  // stamp, the stars, the text and the actions on the right. `byline: false`
+  // A review is a row, not a card: who wrote it on the left; the stars, the
+  // text, the dashed receipt and the actions on the right. `byline: false`
   // leaves the left column out for lists that name the author themselves.
   function reviewCard(review, expandComments = false, { context = null, byline = true, like = true } = {}) {
     const card = el('article', byline ? 'review-card' : 'review-card no-byline'); const author = review.author_name || `Player ${review.user_id}`;
@@ -340,18 +340,14 @@ export function createGameDialog(state, api, report = () => {}) {
       who.append(named, el('span', 'review-date date', timeLabel(review.created_at)));
       by.append(avatarFor(author, review.user_id, 'avatar', review.author_avatar_url), who); card.append(by);
     }
-    const main = el('div', 'review-main'); const proof = el('div', 'review-proof');
-    const minutes = review.verified_playtime_minutes; const pct = review.verified_achievement_pct;
-    const psn = review.verified_source === 'psn';
-    if (minutes != null) proof.append(stamp(`${hours(minutes)} h verified`));
-    if (minutes != null || pct != null) proof.append(el('span', 'platform-badge', psn ? 'PlayStation' : 'PC'));
-    if (pct != null) proof.append(numbered('span', 'review-extra', `${Math.round(pct)}% ${psn ? 'trophies' : 'achievements'}`));
-    if (minutes == null && pct == null) proof.append(el('span', 'review-extra', 'No verified play data'));
+    // Stars and the opinion first, then the dashed receipt with the hours bar
+    // beside the stamp it describes. Values are the ones frozen at posting.
+    const main = el('div', 'review-main');
     const stars = el('span', 'review-rating'); stars.append(starDisplay(review.rating));
     stars.setAttribute('role', 'img'); stars.setAttribute('aria-label', `${review.rating} out of 5 stars`);
-    proof.append(stars); main.append(proof);
-    if (context) main.append(hoursBar(context));
+    main.append(stars);
     if (review.body) main.append(el('p', 'review-body', review.body));
+    main.append(receipt(review, context));
     card.append(main);
     const comments = el('div', 'comments'); comments.hidden = true;
     const toggle = button('Show comments', 'text-button', () => {

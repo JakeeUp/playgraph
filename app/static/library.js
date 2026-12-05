@@ -109,6 +109,33 @@ export function reviewVerification(review) {
 }
 
 /**
+ * The receipt line under a review, read like one: "312 h on PC, verified at
+ * posting, Mar 4". Every value is the one frozen when the review was
+ * published; the date is the original posting date. Null for a written
+ * review with no verified play data, which never gets a made-up receipt.
+ */
+export function reviewReceipt(review, now = new Date()) {
+  const minutes = review?.verified_playtime_minutes; const pct = review?.verified_achievement_pct;
+  if (minutes == null && pct == null) return null;
+  const psn = review.verified_source === 'psn'; const platform = psn ? 'PlayStation' : 'PC';
+  const parts = [];
+  if (minutes != null) parts.push(`${hours(minutes)} h on ${platform}`);
+  if (pct != null) parts.push(`${Math.round(pct)}% ${psn ? 'trophies' : 'achievements'}${minutes == null ? ` on ${platform}` : ''}`);
+  parts.push('verified at posting');
+  const posted = postingDate(review.created_at, now); if (posted) parts.push(posted);
+  return parts.join(', ');
+}
+/** "Mar 4" this year, "Mar 4, 2025" before it; '' when the date is missing or unreadable. */
+export function postingDate(value, now = new Date()) {
+  if (!value) return '';
+  const date = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+  if (Number.isNaN(date.valueOf())) return '';
+  const options = { month: 'short', day: 'numeric' };
+  if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric';
+  return date.toLocaleDateString('en-US', options);
+}
+
+/**
  * Where one reviewer's verified hours sit among everyone who reviewed the
  * same game: the bar length (share of the longest verified playtime) and a
  * short label against the median. Null when there is nothing to compare,

@@ -9,20 +9,33 @@
 .account-footer .legal-notice { margin-top:0; color:var(--muted); border-top-color:var(--rule); }
 .account-footer .legal-notice a:hover { color:var(--ink); }
 
-.account-header { position:sticky; top:0; z-index:20; border-bottom:1px solid var(--rule); background:var(--paper); }
-.account-header .frame { display:flex; align-items:center; justify-content:space-between; gap:var(--s-4); height:var(--header-h); }
+/* Masthead: the same mark, wordmark and 2px ink rule as the app header,
+   plus a small issue line naming the page. */
+.account-header { position:sticky; top:0; z-index:20; border-bottom:2px solid var(--ink); background:var(--paper); }
+.account-header .frame { display:flex; align-items:center; gap:var(--s-4); min-height:var(--header-h); }
 .account-header .frame > a:not(.brand) { font-size:var(--text-ui); font-weight:500; }
+.masthead-brand { display:inline-flex; align-items:center; gap:10px; }
+.masthead-brand img { display:block; width:28px; height:28px; flex:none; }
+.masthead-issue {
+  padding-left:var(--s-4); border-left:1px solid var(--rule-strong);
+  font-size:var(--text-micro); font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted);
+}
+.masthead-link { margin-left:auto; }
 
 .account-layout {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,420px); gap:var(--s-8);
   padding-top:var(--s-8); padding-bottom:var(--s-8);
 }
-.account-intro { display:flex; flex-direction:column; border-top:1px solid var(--rule); padding-top:var(--s-4); }
-.account-hero { flex:1; }
+/* The intro stays in view beside the long signed-in form, so the left
+   column never runs empty. */
+.account-intro {
+  display:flex; flex-direction:column; align-self:start; position:sticky; top:calc(var(--header-h) + var(--s-6));
+  border-top:1px solid var(--rule); padding-top:var(--s-4);
+}
 .account-intro h1 { font-size:var(--text-h1); }
 .account-lede { color:var(--ink-2); font-size:var(--text-lede); line-height:1.6; max-width:42ch; margin:var(--s-4) 0 var(--s-6); }
 .account-intro > p { color:var(--muted); font-size:var(--text-small-body); max-width:52ch; margin:0; }
-.account-intro .account-note { padding-top:var(--s-4); border-top:1px solid var(--rule); }
+.account-intro .account-note { padding-top:var(--s-4); border-top:1px dashed var(--rule-strong); }
 .account-steam-link { display:inline-block; margin-top:var(--s-3); font-size:var(--text-ui); font-weight:500; }
 /* The sign-in column is a form, so it sits on a surface. */
 .account-form {
@@ -72,10 +85,26 @@
 .plain-page { padding-top:var(--s-8); padding-bottom:var(--s-8); }
 .not-found-content { max-width:640px; border-top:1px solid var(--rule); padding-top:var(--s-4); }
 .plain-page h1.not-found-title { margin-top:var(--s-3); font-size:var(--text-display); }
+/* A still row of plain tilted shapes, like covers on a shelf. No motion. */
+.journal-shelf { display:flex; align-items:flex-end; gap:var(--s-3); margin:0 0 var(--s-6); }
+.journal-shelf span {
+  display:block; width:64px; aspect-ratio:3/4; flex:none; border-radius:4px;
+  background:var(--surface); border:1px solid var(--rule);
+}
+.journal-shelf span:nth-child(1) { transform:rotate(-6deg); }
+.journal-shelf span:nth-child(2) { transform:rotate(3deg); background:var(--accent); border-color:var(--accent); }
+.journal-shelf span:nth-child(3) { transform:rotate(-2deg); }
+.journal-shelf span:nth-child(4) { transform:rotate(7deg); opacity:.7; }
+.journal-shelf span:nth-child(5) { transform:rotate(-4deg); opacity:.5; }
+.not-found-shelf { margin:var(--s-8) 0 0; }
+.not-found-shelf span { width:88px; }
 .plain-page p:not(.micro) { color:var(--ink-2); font-size:var(--text-body); max-width:48ch; margin:var(--s-3) 0 var(--s-6); }
 
 @media (max-width:760px) {
   :root { --gutter:16px; }
+  .account-intro { position:static; }
+  .masthead-issue { display:none; }
+  .not-found-shelf span { width:56px; }
   .account-layout { grid-template-columns:minmax(0,1fr); gap:var(--s-6); padding-top:var(--s-6); padding-bottom:var(--s-6); }
   .account-intro h1 { font-size:40px; }
   .account-lede { font-size:var(--text-body); }
@@ -104,10 +133,26 @@
 .handle-field > span { padding:0 0 0 var(--s-3); color:var(--muted); font-weight:700; }
 .handle-field input { flex:1; min-width:0; border:0; background:none; }
 .favorite-slots { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:var(--s-2) var(--s-3); max-width:480px; }
-.favorite-slots select { width:100%; }
+.favorite-slots .select, .favorite-slots select { width:100%; max-width:100%; min-width:0; }
+/* The mobile toolbar rule in styles.css reorders every .select; keep each one beside its label. */
+.favorite-slots .select, .account-profile .select { order:0; flex:none; }
 .profile-images { padding:var(--s-4); margin:var(--s-4) 0; border:1px solid var(--rule); min-width:0; }
 .profile-images legend { font-weight:700; }
 .image-preview { display:block; object-fit:cover; margin:var(--s-3) 0; max-width:100%; }
 .avatar-preview { width:100px; height:100px; border-radius:50%; }
 .cover-preview { width:100%; aspect-ratio:3/1; }
-.profile-images input[type=file] { width:100%; max-width:100%; font-size:13px; }
+.profile-images label { margin-top:var(--s-4); }
+/* The native file input, styled: its picker button reads as a secondary
+   button and the chosen file name stays visible beside it. */
+.profile-images input[type=file] {
+  display:block; width:100%; max-width:100%; min-width:0; margin-top:var(--s-2);
+  height:auto; padding:0; border:0; background:none;
+  font:inherit; font-size:var(--text-ui); color:var(--ink-2); cursor:pointer;
+}
+.profile-images input[type=file]::file-selector-button {
+  height:var(--control-h); margin-right:var(--s-3); padding:0 var(--s-4);
+  font:inherit; font-weight:700; color:var(--ink); background:transparent;
+  border:1px solid var(--rule-strong); border-radius:var(--radius); cursor:pointer;
+}
+.profile-images input[type=file]:hover::file-selector-button { border-color:var(--accent); }
+.profile-images input[type=file]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

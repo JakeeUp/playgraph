@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 
 from app.config import settings
-from app.models import Notification, User, utcnow
+from app.models import Game, Notification, ProfileImage, User, utcnow
 from app.notifications import prune
 from tests.test_social import ALICE, BOB, CARA, api, block, cookie_session, follow, store, who  # noqa: F401
 
@@ -34,6 +34,53 @@ def test_like_is_once_grouped_and_only_the_recipient_can_see_names(api):
     assert inbox(api, BOB)["items"] == []
     assert "actors" not in api.get("/reviews/11").json()["review"]
     assert api.get("/me/notifications/unread", headers=who(api, ALICE)).json() == {"unread_count": 2}
+
+
+def test_notification_art_uses_visible_actor_and_game_metadata(api, db):
+    db.add(ProfileImage(user_id=BOB, kind="avatar", key="avatar-version", data=b"synthetic"))
+    db.commit()
+    like(api)
+    item = inbox(api)["items"][0]
+    assert item["actors"][0]["avatar_url"] == f"/users/{BOB}/images/avatar?v=avatar-version"
+    assert item["game"]["id"] == 1 and item["game"]["steam_appid"] == 10
+    assert "summary" not in item["game"]
+    assert follow(api, BOB, ALICE).status_code == 200
+    assert next(item for item in inbox(api)["items"] if item["kind"] == "follow")["game"] is None
+
+
+def test_notification_art_withholds_private_avatar_and_hidden_game(api, db):
+    person = db.get(User, BOB)
+    db.add(ProfileImage(user_id=BOB, kind="avatar", key="private-version", data=b"synthetic"))
+    person.profile_visibility = "private"
+    db.commit()
+    like(api)
+    assert inbox(api)["items"][0]["actors"][0]["avatar_url"] is None
+    db.get(Game, 1).moderation_override = "hide"
+    db.commit()
+    assert inbox(api)["items"][0]["game"] is None
+
+
+def test_notification_avatar_respects_accepted_followers(api, db):
+    person = db.get(User, BOB)
+    db.add(ProfileImage(user_id=BOB, kind="avatar", key="followers-version", data=b"synthetic"))
+    person.profile_visibility = "followers"
+    db.commit()
+    like(api)
+    assert inbox(api)["items"][0]["actors"][0]["avatar_url"] is None
+    follow(api, ALICE, BOB)
+    assert inbox(api)["items"][0]["actors"][0]["avatar_url"] is None
+    request_id = api.get("/me/follow-requests", headers=who(api, BOB)).json()["items"][0]["id"]
+    api.post(f"/me/follow-requests/{request_id}/accept", headers=who(api, BOB))
+    item = next(item for item in inbox(api)["items"] if item["kind"] == "like")
+    assert item["actors"][0]["avatar_url"] == f"/users/{BOB}/images/avatar?v=followers-version"
+
+
+def test_notification_art_does_not_reveal_a_blocked_review_author(api, db):
+    db.add(Notification(recipient_id=ALICE, actor_id=CARA, kind="like", review_id=12))
+    db.commit()
+    block(api, ALICE, BOB)
+    item = inbox(api)["items"][0]
+    assert item["actors"][0]["id"] == CARA and item["game"] is None
 
 
 def test_unlike_removes_unread_but_keeps_read_history(api, db):
