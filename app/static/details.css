@@ -185,10 +185,11 @@ button.bar-hit { cursor:pointer; }
 
 /* The stamp: the product's one green, outlined. Verified hours only. */
 .stamp {
-  display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 var(--s-2);
-  font-size:var(--text-caption); font-weight:800; line-height:1; color:var(--verified); white-space:nowrap;
+  display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:24px; padding:3px var(--s-2);
+  font-size:var(--text-caption); font-weight:800; line-height:1.4; color:var(--verified); white-space:normal;
   border:1px solid var(--verified-line); border-radius:var(--radius);
 }
+.stamp > span { min-width:0; overflow-wrap:anywhere; }
 .stamp-check { width:12px; height:12px; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
 /* The hours bar: this reviewer's hours against the longest verified playtime
    on the game, with a plain label against the median. */
