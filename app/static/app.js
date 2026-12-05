@@ -393,6 +393,7 @@ function showGenre(genre) {
 }
 function renderCollection() {
   const own = privateView(); const grid = $('#games');
+  grid.classList.toggle('case-shelf', Boolean(own));
   if (own && state.libraryLoading) {
     grid.setAttribute('aria-busy', 'true');
     grid.replaceChildren(loadingState(state.view === 'stats' ? 'Loading your playtime…' : 'Loading your library…'), ...skeletonGrid());

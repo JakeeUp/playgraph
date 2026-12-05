@@ -474,8 +474,8 @@ select option { background:var(--surface); color:var(--ink); }
 .view-toggle button[aria-pressed="true"] { color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent); }
 
 /* ============================ THE SHELF ============================ */
-/* Covers in 2:3 tiles with 4px corners and a shadow beneath. Hover lifts
-   the cover a little. */
+/* Signed-in library grid: acrylic cases standing on a short wood plank.
+   List view stays flat rows. Explore and other covers stay 2:3 tiles. */
 
 .game-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:var(--s-6) var(--s-5); }
 .game-card { min-width:0; }
@@ -497,7 +497,44 @@ select option { background:var(--surface); color:var(--ink); }
 /* Hover gives one signal: the cover lifts. No ring, no colour change. */
 @media (hover:hover) {
   .game-card > button:hover .cover, .front-cover:hover .cover, .ticker-item:hover .cover, .feed-cover:hover .cover { transform:translateY(-4px); }
+  .game-grid.case-shelf:not(.game-list) .game-card > button:hover .cover {
+    transform:translateY(-6px) translateZ(12px) rotateX(4deg) rotateY(-1deg);
+  }
 }
+
+/* Library grid only: each cover is a standing case on its own plank. */
+.game-grid.case-shelf:not(.game-list) {
+  perspective:900px; gap:calc(var(--s-6) + 12px) var(--s-5);
+}
+.game-grid.case-shelf:not(.game-list) .game-card {
+  position:relative; transform-style:preserve-3d;
+}
+.game-grid.case-shelf:not(.game-list) .game-card > button {
+  position:relative; z-index:1; transform-style:preserve-3d;
+}
+.game-grid.case-shelf:not(.game-list) .cover {
+  margin-bottom:6px; transform-origin:bottom center;
+  transform:rotateX(8deg) rotateY(-2deg) translateZ(2px);
+  box-shadow:
+    0 0 0 1px rgba(243,234,216,0.22),
+    0 2px 3px rgba(0,0,0,0.45),
+    0 16px 22px -8px rgba(0,0,0,0.72);
+}
+.game-grid.case-shelf:not(.game-list) .cover::before {
+  content:""; position:absolute; inset:0; z-index:3; border-radius:inherit; pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(243,234,216,0.3), inset 0 0 0 3px rgba(20,17,13,0.3);
+  background:linear-gradient(160deg,rgba(255,255,255,0.16) 0%,rgba(255,255,255,0.04) 18%,transparent 42%);
+}
+.game-grid.case-shelf:not(.game-list) .game-card::after {
+  content:""; position:absolute; z-index:0; left:-6%; right:-6%; top:0; height:10px;
+  margin-top:150%; pointer-events:none; border-radius:1px;
+  background:
+    linear-gradient(90deg,rgb(0 0 0 / .22),transparent 16%,transparent 84%,rgb(0 0 0 / .22)),
+    linear-gradient(180deg,var(--accent-hover),var(--accent) 42%,color-mix(in srgb,var(--accent) 38%,var(--paper)));
+  box-shadow:0 3px 8px rgba(0,0,0,0.45);
+  transform:rotateX(62deg); transform-origin:top center;
+}
+.game-grid.case-shelf:not(.game-list) .game-name { margin-top:var(--s-2); }
 
 /* A tag in the lower corner of a cover, clear of the title: "New", or a
    gold 100% / Platinum. */
@@ -553,7 +590,9 @@ select option { background:var(--surface); color:var(--ink); }
 .game-list .game-card > button:hover .cover { transform:none; box-shadow:none; }
 .game-list .game-card > button:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
 .game-list .game-card > button:focus-visible .cover { outline:none; }
+.game-list .game-card, .game-list .game-card > button, .game-list .cover { transform:none; transform-style:flat; }
 .game-list .cover { border-radius:var(--radius-cover); }
+.game-list .game-card::after, .game-list .cover::before { content:none; display:none; }
 .game-list .cover-badge { display:none; }
 .game-list .game-name { margin:0; font-size:var(--text-body); }
 .game-list .game-meta { text-align:right; }
@@ -768,6 +807,8 @@ select option { background:var(--surface); color:var(--ink); }
 @media (max-width:600px) {
   :root { --gutter:16px; }
   .game-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s-5) var(--s-3); }
+  .game-grid.case-shelf:not(.game-list) { gap:calc(var(--s-5) + 10px) var(--s-3); }
+  .game-grid.case-shelf:not(.game-list) .game-card::after { left:-3%; right:-3%; }
   .game-name { font-size:var(--text-caption); line-height:1.4; margin-top:var(--s-2); }
   .game-meta { font-size:var(--text-micro); line-height:1.34; }
   .cover-badge { right:4px; bottom:4px; height:18px; padding:0 4px; }
@@ -817,6 +858,9 @@ select option { background:var(--surface); color:var(--ink); }
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation:none !important; }
   .game-card > button:hover .cover, .front-cover:hover .cover, .ticker-item:hover .cover, .feed-cover:hover .cover, .replay-game:hover .cover { transform:none; }
+  .game-grid.case-shelf:not(.game-list) .cover,
+  .game-grid.case-shelf:not(.game-list) .game-card > button:hover .cover,
+  .game-grid.case-shelf:not(.game-list) .game-card::after { transform:none; }
 }
 /* ---- Year in Review: a Journal spread ----
    A masthead line, the year set big in Fraunces, the numbers on a hairline
@@ -884,6 +928,9 @@ html[data-reduced-motion] *, html[data-reduced-motion] *::before, html[data-redu
 html[data-reduced-motion] .game-card > button:hover .cover,
 html[data-reduced-motion] .front-cover:hover .cover, html[data-reduced-motion] .ticker-item:hover .cover,
 html[data-reduced-motion] .feed-cover:hover .cover, html[data-reduced-motion] .replay-game:hover .cover { transform:none; }
+html[data-reduced-motion] .game-grid.case-shelf:not(.game-list) .cover,
+html[data-reduced-motion] .game-grid.case-shelf:not(.game-list) .game-card > button:hover .cover,
+html[data-reduced-motion] .game-grid.case-shelf:not(.game-list) .game-card::after { transform:none; }
 @media (forced-colors:active) {
   .cover-wall { visibility:hidden; }
   button, input, select, textarea, .button { border-color:ButtonText; }
