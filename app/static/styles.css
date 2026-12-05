@@ -697,6 +697,13 @@ select option { background:var(--surface); color:var(--ink); }
   .topbar-inner > .search input { flex:0 0 auto; width:auto; min-width:12.5rem; }
 }
 
+@media (min-width:1280px) and (max-width:1399px) {
+  /* Keep the Journal issue line and accessibility control on one row. */
+  .topbar-inner { gap:16px; }
+  .topbar-inner > .brand { margin-right:0; }
+  .topnav { gap:20px; }
+}
+
 @media (max-width:1100px) {
   .account-name { display:none; }
   .topbar-inner { gap:var(--s-5); }
