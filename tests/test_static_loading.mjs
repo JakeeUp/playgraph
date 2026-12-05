@@ -153,6 +153,19 @@ test('the cover wall is decorative rows that hold each set of covers twice', asy
   assert.equal(coverWall([]).children.length, 0);
 });
 
+test('the cover wall fills the unique half to the track width, then duplicates it', async () => {
+  const { coverWall } = await import('../app/static/dom.js');
+  const games = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, name: `Game ${i + 1}`, steam_appid: null }));
+  const wall = coverWall(games, { rows: 1, perRow: 4, minTrackPx: 2000 });
+  assert.equal(wall.className, 'cover-wall');
+  assert.equal(wall['aria-hidden'], 'true');
+  const [track] = wall.children[0].children;
+  // 2000px at 166px per tile needs 13 unique covers; the second half repeats them.
+  assert.equal(track.children.length, 26);
+  const titles = track.children.map((frame) => frame.children[0].dataset.title);
+  assert.deepEqual(titles.slice(13), titles.slice(0, 13));
+});
+
 test('signed-out backdrops stay the top-rated Steam set', async () => {
   const { backdropGames, coverWall } = await import('../app/static/dom.js');
   const games = backdropGames();

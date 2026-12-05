@@ -139,12 +139,18 @@ const BACKDROP_GAMES = [
 ].map(([steam_appid, name]) => ({ steam_appid, name }));
 export const backdropGames = () => BACKDROP_GAMES.slice();
 
-export function coverWall(games, { rows = 3, perRow = 9 } = {}) {
+export function coverWall(games, { rows = 3, perRow = 9, minTrackPx } = {}) {
   const wall = el('div', 'cover-wall'); wall.setAttribute('aria-hidden', 'true');
   const pool = games.filter(Boolean); if (!pool.length) return wall;
+  // 150px cover plus 16px gap, matching the CSS defaults. Do not read computed styles.
+  const TILE = 166;
+  const viewport = globalThis.window?.innerWidth;
+  const fill = Number.isFinite(minTrackPx) ? minTrackPx
+    : (Number.isFinite(viewport) && viewport > 0 ? viewport * 2.2 : 0);
+  const uniqueCount = Math.max(perRow, fill > 0 ? Math.ceil(fill / TILE) : perRow);
   for (let row = 0; row < rows; row += 1) {
     const strip = el('div', 'wall-row'); const track = el('div', 'wall-track');
-    const picks = Array.from({ length: perRow }, (_, i) => pool[(row * perRow + i * (rows + 1) + row) % pool.length]);
+    const picks = Array.from({ length: uniqueCount }, (_, i) => pool[(row * perRow + i * (rows + 1) + row) % pool.length]);
     // Wall covers load eagerly so they do not pop in mid drift; decoding stays async.
     for (const game of [...picks, ...picks]) { const art = cover(game, { eager: true }); art.classList.add('wall-cover'); track.append(art); }
     strip.append(track); wall.append(strip);
