@@ -1,4 +1,4 @@
-import { $, el, button, cover, coverWall, heroArt, timeLabel, emptyState, numbered, formError, aborted, loadingState } from './dom.js';
+import { $, el, button, cover, coverWall, gradeCase, PERFECT_TEXT, heroArt, timeLabel, emptyState, numbered, formError, aborted, loadingState } from './dom.js';
 import { postCard, loadLikes, loadReposts, loadBookmarks, clampBodies, avatarFor, handleText, compactCount, badgeFor } from './post.js';
 import { limitedNote, profileHref, profileStats, REPORT_REASONS } from './social.js';
 import { focusHeading, paintWallPause } from './accessibility.js';
@@ -139,6 +139,7 @@ export function createProfile(state, api, gameDialog, report) {
     }
     section.append(head, el('p', 'helper', 'Your favorites, plus up to 12 recently updated games on each shelf.'));
     section.append(favorites(data));
+    const perfect = new Set(data.steam_perfect || []);
     for (const [status, title] of [['playing', 'Playing now'], ['completed', 'Completed'], ['want_to_play', 'Want to play']]) {
       const shelf = el('div', 'room-shelf'); shelf.append(el('h3', '', title));
       const games = data.room[status] || [];
@@ -151,7 +152,10 @@ export function createProfile(state, api, gameDialog, report) {
       const row = el('div', 'room-games');
       for (const game of games) {
         const open = button('', 'room-game', () => gameDialog.open(game));
-        open.append(cover(game), el('span', '', game.name)); row.append(open);
+        const art = cover(game); if (perfect.has(game.id)) gradeCase(art);
+        open.append(art, el('span', '', game.name));
+        if (perfect.has(game.id)) open.append(el('span', 'sr-only', `, ${PERFECT_TEXT}`));
+        row.append(open);
       }
       shelf.append(row); section.append(shelf);
     }
@@ -266,15 +270,17 @@ export function createProfile(state, api, gameDialog, report) {
     const heading = el('div', 'section-heading'); heading.append(el('h2', '', 'Favorite games'));
     if (data.viewer.is_self) { const edit = el('a', 'text-link', 'Edit'); edit.href = '/account'; edit.search = '?edit=favorites'; heading.append(edit); }
     section.append(heading);
-    const row = el('ol', 'favorite-row');
+    const row = el('ol', 'favorite-row'); const perfect = new Set(data.steam_perfect || []);
     data.favorites.forEach((game, index) => {
       const item = el('li', index === 0 ? 'favorite crowned' : 'favorite');
       const open = button('', 'favorite-open', () => gameDialog.open(game));
       // The button is named by what it shows: the crown's "Top pick", then the
       // game. The cover art repeats the title as artwork, so it stays decorative.
       const art = cover(game); art.setAttribute('aria-hidden', 'true'); open.append(art);
+      const graded = perfect.has(game.id); if (graded) gradeCase(art);
       if (index === 0) open.append(el('span', 'crown', 'Top pick'));
-      open.append(el('span', 'sr-only', index === 0 ? game.name : `Favorite ${index + 1}: ${game.name}`));
+      const name = index === 0 ? game.name : `Favorite ${index + 1}: ${game.name}`;
+      open.append(el('span', 'sr-only', graded ? `${name}, ${PERFECT_TEXT}` : name));
       item.append(open, el('span', 'favorite-name', game.name)); row.append(item);
     });
     if (!data.favorites.length) row.append(el('li', 'helper', 'Pin up to four games from your account page.'));

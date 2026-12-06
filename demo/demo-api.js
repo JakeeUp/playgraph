@@ -307,7 +307,14 @@
       counts, bio: id === ME.id ? (state.bio ?? user.bio) : user.bio, joined: ago(60 * 24 * (120 + id * 9)),
       recent_reviews: mine.slice(0, 10).map((review) => feedItem(review, '')), status_counts: statusCounts,
       favorites: pinned.map(game).filter(Boolean),
+      steam_perfect: id === ME.id ? steamPerfect(pinned, statusRows().map((row) => row.game_id)) : [],
       banner_game: top ? game(top.game_id) : pinned.length ? game(pinned[0]) : null };
+  }
+  // Same rule as the server: shown games whose Steam numbers are all unlocked.
+  function steamPerfect(...lists) {
+    const shown = new Set(lists.flat());
+    return DATA.library.filter((entry) => shown.has(entry.game_id) && entry.achievements_total > 0
+      && entry.achievements_unlocked >= entry.achievements_total).map((entry) => entry.game_id).sort((a, b) => a - b);
   }
   function likeState(id) {
     const review = state.reviews.find((row) => row.id === id);

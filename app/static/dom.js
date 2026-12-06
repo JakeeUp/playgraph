@@ -183,6 +183,17 @@ export function cover(game, { eager = false } = {}) {
   });
   frame.append(img); return frame;
 }
+
+// A game finished to 100% on Steam sits in a graded case: clear acrylic with a
+// gold label on top. Only real synced numbers earn it, never a hand-set status.
+export const PERFECT_TEXT = 'Steam verified, 100% achievements';
+export function gradeCase(frame) {
+  frame.classList.add('graded');
+  const words = el('span', 'grade-words'); words.append(el('strong', '', 'Perfect'), el('span', '', 'Steam verified'));
+  const label = el('span', 'grade-label'); label.append(el('span', 'grade-score', '100%'), words);
+  frame.append(el('span', 'grade-shell'), label);
+  return frame;
+}
 export function timeLabel(value) {
   const date = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
