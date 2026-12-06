@@ -6,5 +6,5 @@
 }
 .demo-banner strong { color:var(--accent); font-weight:800; }
 .demo-banner .text-button, .demo-banner a { font-size:var(--text-caption); }
-.demo-banner .demo-links { display:flex; gap:var(--s-4); margin-left:auto; }
+.demo-banner .demo-links { display:flex; align-items:center; gap:var(--s-4); margin-left:auto; }
 @media (max-width:640px) { .demo-banner .demo-links { margin-left:0; } }

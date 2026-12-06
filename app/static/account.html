@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0D1117">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14110d">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PlayGraph">
@@ -25,8 +25,8 @@
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-  <link rel="preload" href="/assets/fonts/schibsted-grotesk-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/fraunces-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/source-sans-3-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/account.css">
   <link rel="modulepreload" href="/assets/dom.js">
@@ -44,8 +44,9 @@
   <a class="skip-link" href="#account-main">Skip to sign in</a>
   <header class="account-header">
     <div class="frame">
-      <a class="brand" href="/app">PlayGraph</a>
-      <a href="/app">Browse games</a>
+      <a class="brand masthead-brand" href="/app"><img src="/assets/mark.svg" alt="" width="28" height="28"><span>PlayGraph</span></a>
+      <span class="masthead-issue">Account</span>
+      <a class="masthead-link" href="/app">Browse games</a>
       <button id="accessibility-open" class="accessibility-open" type="button" aria-label="Accessibility settings" title="Accessibility settings" aria-controls="accessibility-settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="6.5" r="1.5"/><path d="M6 10h12M12 9v6m0 0-4 5m4-5 4 5"/></svg></button>
     </div>
   </header>
@@ -55,6 +56,7 @@
         <h1 id="account-title">Sign in to PlayGraph</h1>
         <p class="account-lede">Create an account to track games and write reviews. Steam is optional. Choose a play status to add games to your library without entering hours.</p>
       </div>
+      <div class="journal-shelf" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <p class="account-note">Already have a Steam beta library? Sign in with Steam first, then connect a PlayGraph sign-in to keep your games and reviews together. Creating a separate account does not transfer them.</p>
       <a id="steam-access" class="account-steam-link" href="/auth/steam/login?ui=1">Use your existing Steam beta account</a>
     </section>

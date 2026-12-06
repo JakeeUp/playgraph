@@ -289,9 +289,10 @@ export function avatarFor(name, id, className = 'avatar', url = null) {
 }
 
 /**
- * A review as a post, X / Bluesky style: avatar on the left; name, @handle and
- * time; "reviewed <game>"; the stars, verified stamp and text; the game's art
- * like an attached image; then reply, repost, like, bookmark and share.
+ * A review as a post: avatar on the left; name, @handle and time; "reviewed
+ * <game>"; then the review sheet in its one order everywhere: the game's art,
+ * the stars and text, the dashed receipt; then reply, repost, like, bookmark
+ * and share.
  * `authorLink` is passed in so this module never imports the profile page.
  */
 function personHead(name, id, handle, when, authorLink, badge) {
@@ -345,11 +346,11 @@ export function postCard(item, { gameDialog, api, state, report, authorLink, quo
     const words = el('p', 'post-quote', quote.quote);
     const embed = el('div', 'post-embed');
     const originalName = review.author_name || `Player ${review.user_id}`;
-    embed.append(personHead(originalName, review.user_id, review.author_handle, review.created_at, authorLink, review.author_badge), context, body, media);
+    embed.append(personHead(originalName, review.user_id, review.author_handle, review.created_at, authorLink, review.author_badge), context, media, body);
     main.append(head, words, embed, bar);
     if (quoteReport && state.user && state.user.id !== quote.user_id) bar.append(quoteReport(quote.id));
   } else {
-    main.append(head, context, body, media, bar);
+    main.append(head, context, media, body, bar);
   }
   card.append(avatar, main); return card;
 }

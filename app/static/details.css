@@ -6,9 +6,9 @@
 /* ---------------- dialog shell ---------------- */
 
 dialog {
-  border:1px solid var(--rule-strong); border-radius:6px; padding:0;
+  border:1px solid var(--rule-strong); border-radius:var(--radius-cover); padding:0;
   background:var(--surface); color:var(--ink-2); box-shadow:var(--shadow-pop);
-  width:min(1100px,calc(100vw - var(--s-7))); max-height:90vh; overflow:auto; scroll-padding-block:64px 20px;
+  width:min(1100px,calc(100vw - var(--s-7))); max-height:90vh; max-height:90dvh; overflow:auto; scroll-padding-block:64px 20px;
 }
 dialog::backdrop { background:var(--scrim); }
 /* While a game is open the page behind it stays put. The wheel scrolls the
@@ -23,7 +23,7 @@ dialog[open] { animation:dialog-in var(--dur-3) var(--ease); }
 .close-button {
   position:absolute; top:var(--s-3); right:var(--s-3);
   height:34px; padding:0 var(--s-3); display:inline-flex; align-items:center;
-  background:rgba(13,17,23,0.85); border:1px solid var(--rule-strong); border-radius:var(--radius);
+  background:var(--scrim-solid); border:1px solid var(--rule-strong); border-radius:var(--radius);
   font-size:var(--text-caption); font-weight:700; color:var(--ink); cursor:pointer;
   transition:border-color var(--dur-1) var(--ease);
 }
@@ -41,7 +41,7 @@ dialog[open] { animation:dialog-in var(--dur-3) var(--ease); }
 .detail-banner .hero-art.soft { filter:blur(18px) saturate(1.2); transform:scale(1.12); }
 .detail-banner::after {
   content:""; position:absolute; inset:0;
-  background:linear-gradient(180deg, rgba(18,24,32,0) 30%, rgba(18,24,32,0.75) 75%, var(--surface) 100%);
+  background:linear-gradient(180deg, rgb(26 22 18 / 0) 30%, rgb(26 22 18 / .8) 75%, var(--surface) 100%);
 }
 
 /* Left: the cover, your numbers, the actions. Right: the title, its facts and
@@ -76,13 +76,13 @@ dialog[open] { animation:dialog-in var(--dur-3) var(--ease); }
 .rating-score { font-family:var(--font-display); font-stretch:var(--display-stretch); font-size:var(--text-stat); line-height:1; font-weight:800; color:var(--ink); }
 .detail-ratings .review-rating .rating-star { --star:18px; }
 .rating-bars { display:flex; align-items:flex-end; gap:2px; height:24px; border-bottom:1px solid var(--rule-strong); }
-.rating-bars span { width:6px; height:calc(var(--h,0) * 23px); background:var(--accent); }
+.rating-bars span { width:6px; height:calc(var(--h,0) * 23px); background:var(--award); }
 .rating-count { font-size:var(--text-caption); color:var(--muted); }
 
 .platform-badges { display:flex; flex-wrap:wrap; gap:var(--s-1); list-style:none; margin:0; padding:0; }
 .platform-badge {
-  display:inline-block; font-size:12px; font-weight:700; line-height:20px; color:var(--ink-2);
-  border:1px solid var(--rule-strong); border-radius:3px; padding:0 6px;
+  display:inline-block; font-size:var(--fs-12); font-weight:700; line-height:20px; color:var(--ink-2);
+  border:1px solid var(--rule-strong); border-radius:var(--radius); padding:0 6px;
 }
 
 .trophy-grades { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-1) var(--s-4); margin:0; }
@@ -106,7 +106,7 @@ dialog[open] { animation:dialog-in var(--dur-3) var(--ease); }
 .detail-tab:focus-visible { outline-offset:-2px; }
 .game-profile-main [role="tabpanel"] { min-height:240px; padding-top:var(--s-3); }
 .game-profile-main [role="tabpanel"]:focus-visible { outline-offset:4px; }
-.game-profile-main h3 { font-size:var(--text-h3); line-height:24px; font-weight:800; margin-bottom:var(--s-2); }
+.game-profile-main h3 { font-size:var(--text-h3); line-height:1.25; font-weight:800; margin-bottom:var(--s-2); }
 .metadata-table { display:grid; grid-template-columns:120px minmax(0,1fr); margin:0; font-size:var(--text-ui); border-top:1px solid var(--rule-strong); max-width:640px; }
 .metadata-table dt, .metadata-table dd { padding:var(--s-2) 0; margin:0; border-bottom:1px solid var(--rule); }
 .metadata-table dd { color:var(--ink); overflow-wrap:anywhere; }
@@ -126,8 +126,9 @@ dialog[open] { animation:dialog-in var(--dur-3) var(--ease); }
 .insight .section-heading { margin-bottom:var(--s-3); }
 .card-footnote { margin-top:var(--s-4); font-size:var(--text-caption); line-height:18px; color:var(--muted); }
 
-/* Bars share one baseline and one maximum: 8px of flat orange on a dark
-   track, the value right-aligned at the end of the row. */
+/* Bars share one baseline and one maximum: 8px of flat ink on a dark
+   track, the value right-aligned at the end of the row. Ochre stays for
+   what you can act on. */
 .bar-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
 .bar-row + .bar-row { border-top:1px solid var(--rule); }
 .bar-hit {
@@ -140,20 +141,20 @@ button.bar-hit { cursor:pointer; }
 @media (hover:hover) { button.bar-hit:hover .bar-label { color:var(--accent); } }
 .bar-label { font-size:var(--text-ui); line-height:20px; font-weight:600; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bar-track { display:grid; grid-template-columns:minmax(0,1fr) 7ch; align-items:center; gap:var(--s-3); min-width:0; }
-.bar-track::before { content:""; grid-column:1; grid-row:1; height:8px; background:var(--paper-2); border-radius:2px; }
+.bar-track::before { content:""; grid-column:1; grid-row:1; height:8px; background:var(--paper-2); border-radius:var(--radius); }
 .bar {
   grid-column:1; grid-row:1; position:relative; height:8px; width:calc(var(--fraction,0) * 100%);
-  background:var(--accent); border-radius:2px; transform-origin:left center;
+  background:var(--ink-2); border-radius:var(--radius); transform-origin:left center;
   animation:bar-grow var(--dur-3) var(--ease) both;
 }
 @keyframes bar-grow { from { transform:scaleX(0); } }
-.bar-value { grid-column:2; font-size:var(--text-ui); font-weight:700; color:var(--ink); text-align:right; white-space:nowrap; }
+.bar-value { grid-column:2; font-size:var(--text-ui); font-weight:700; color:var(--ink); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums lining-nums; }
 
 .most-played .bar-hit { grid-template-columns:auto minmax(0,34%) minmax(0,1fr); }
 .bar-lead { display:flex; align-items:center; gap:var(--s-3); }
 .bar-rank { width:2ch; text-align:right; font-family:var(--font-display); font-stretch:var(--display-stretch); font-size:var(--text-ui); font-weight:800; color:var(--muted); }
-.bar-row:first-child .bar-rank { color:var(--accent); }
-.bar-lead .cover { width:32px; flex:none; border-radius:3px; }
+.bar-row:first-child .bar-rank { color:var(--award); }
+.bar-lead .cover { width:32px; flex:none; border-radius:var(--radius-cover); }
 
 .chart-tip {
   position:fixed; z-index:var(--z-tip); pointer-events:none;
@@ -165,36 +166,41 @@ button.bar-hit { cursor:pointer; }
 
 /* ---------------- reviews ---------------- */
 
-.reviews-list { display:flex; flex-direction:column; border-top:1px solid var(--rule); }
+.reviews-list { display:flex; flex-direction:column; gap:var(--s-5); border-top:0; }
 
-/* Who on the left; the stamp, stars, text and actions on the right. Rows. */
-.review-card { display:grid; grid-template-columns:160px minmax(0,1fr); gap:var(--s-3) var(--s-5); padding:var(--s-5) 0; border-bottom:1px solid var(--rule); }
-.review-card.no-byline { display:block; padding:0; border:0; }
+/* Who on the left; opinion, then a dashed receipt. Magazine sheet. */
+.review-card { display:grid; grid-template-columns:160px minmax(0,1fr); gap:var(--s-3) var(--s-5); padding:var(--s-5); background:var(--surface); outline:1px solid var(--rule); }
+.review-card.no-byline { display:block; padding:0; background:transparent; outline:0; }
 .review-by { display:flex; align-items:flex-start; gap:var(--s-2); min-width:0; }
 .review-by > div { display:flex; flex-direction:column; min-width:0; }
 .review-author { font-size:var(--text-ui); line-height:20px; font-weight:700; color:var(--ink); overflow-wrap:anywhere; }
 .review-date { font-size:var(--text-caption); line-height:18px; color:var(--muted); }
 .review-main { min-width:0; }
-.review-proof { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); }
+.review-proof { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--s-2) var(--s-3); margin-top:var(--s-4); padding-top:11px; border-top:1px dashed var(--line-soft); }
 .review-extra { font-size:var(--text-caption); color:var(--muted); }
+/* A review without play data says so quietly instead of a stamp. */
+.receipt-written { display:inline-flex; align-items:center; height:24px; font-size:var(--text-caption); font-weight:600; color:var(--muted); white-space:nowrap; }
+.review-proof > .hours-context { flex:1 1 220px; margin-top:0; min-height:24px; }
 .review-rating { display:inline-flex; flex:none; }
 
-/* The stamp: the product's one green, outlined. */
+/* The stamp: the product's one green, outlined. Verified hours only. */
 .stamp {
-  display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 var(--s-2);
-  font-size:var(--text-caption); font-weight:800; line-height:1; color:var(--verified); white-space:nowrap;
-  border:1px solid rgba(0,224,84,0.55); border-radius:3px;
+  display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:24px; padding:3px var(--s-2);
+  font-size:var(--text-caption); font-weight:800; line-height:1.4; color:var(--verified); white-space:normal;
+  border:1px solid var(--verified-line); border-radius:var(--radius);
 }
+.stamp > span { min-width:0; overflow-wrap:anywhere; }
 .stamp-check { width:12px; height:12px; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
 /* The hours bar: this reviewer's hours against the longest verified playtime
    on the game, with a plain label against the median. */
 .hours-context { display:flex; align-items:center; gap:var(--s-3); margin-top:var(--s-2); }
-.hours-track { position:relative; flex:0 1 200px; height:4px; background:var(--paper-2); border-radius:2px; overflow:hidden; }
+.hours-track { position:relative; flex:0 1 200px; height:4px; background:var(--paper-2); border-radius:var(--radius); overflow:hidden; }
 .hours-fill { position:absolute; left:0; top:0; bottom:0; width:calc(var(--fraction,0) * 100%); background:var(--verified); transform-origin:left center; animation:bar-grow var(--dur-3) var(--ease) both; }
 .hours-label { font-size:var(--text-caption); line-height:18px; color:var(--muted); white-space:nowrap; }
 
 .review-body {
-  margin:var(--s-3) 0 0; font-size:var(--text-body); line-height:1.6; color:var(--ink-2);
+  margin:var(--s-3) 0 0; font-family:var(--font-display); font-optical-sizing:auto; font-weight:500;
+  font-size:clamp(var(--fs-19),1rem + .6vw,var(--fs-24)); line-height:1.4; letter-spacing:-0.2px; color:var(--ink);
   max-width:64ch; text-wrap:pretty; white-space:pre-wrap; overflow-wrap:anywhere;
 }
 /* Actions as text links divided by small dots. The dot is drawn, not typed,
@@ -241,26 +247,25 @@ textarea:focus-visible, input[type="text"]:focus-visible { border-color:var(--ac
 .comment > .review-date { margin-left:var(--s-2); }
 .comment p { margin-top:2px; color:var(--ink-2); }
 
-@media (max-width:860px) {
+@media (max-width:860px), (horizontal-viewport-segments:2) {
   dialog { width:calc(100vw - var(--s-6)); }
   .detail-banner { height:230px; }
   .game-profile { grid-template-columns:180px minmax(0,1fr); gap:var(--s-5); padding:0 var(--s-5) var(--s-6); }
   .game-profile-aside { margin-top:-130px; }
   .game-profile-main { margin-top:-60px; }
-  .detail-info h2 { font-size:40px; }
   .insights { grid-template-columns:minmax(0,1fr); }
   .review-card { grid-template-columns:minmax(0,1fr); gap:var(--s-2); }
   .review-by { align-items:center; }
   .review-by > div { flex-direction:row; align-items:baseline; gap:var(--s-2); flex-wrap:wrap; }
 }
-@media (max-width:600px) {
+@media (max-width:600px), (horizontal-viewport-segments:2) {
   dialog { width:calc(100vw - var(--s-4)); max-height:94dvh; }
   .detail-banner { height:180px; }
   .game-profile { grid-template-columns:minmax(0,1fr); gap:var(--s-5); padding:0 var(--s-4) var(--s-5); }
   .game-profile-aside { margin-top:-96px; display:grid; grid-template-columns:104px minmax(0,1fr); column-gap:var(--s-4); row-gap:var(--s-3); align-items:end; }
   .game-profile-aside .cover { grid-row:1 / span 4; }
   .game-profile-main { margin-top:0; }
-  .detail-info h2 { font-size:32px; padding-right:0; }
+  .detail-info h2 { padding-right:0; }
   .detail-tabs { gap:var(--s-4); }
   .metadata-table { grid-template-columns:96px minmax(0,1fr); }
   .most-played .bar-hit { grid-template-columns:auto minmax(0,1fr); }

@@ -17,6 +17,7 @@ class Node {
   setAttribute(key, value) { this[key] = String(value); }
   removeAttribute(key) { delete this[key]; }
   toggleAttribute(key, on) { if (on) this[key] = ''; else delete this[key]; }
+  hasAttribute(key) { return key in this; }
   addEventListener(event, action) { this.listeners[event] = action; }
   append(...children) { this.children.push(...children); this.connect(this.isConnected); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
@@ -41,12 +42,15 @@ function setup({ saved = null, systemMotion = false, blocked = false } = {}) {
   const hint = new Node('kbd'); const html = new Node('html'); const body = new Node('body');
   const media = { matches: systemMotion, addEventListener(event, action) { this[event] = action; } };
   let stored = saved;
+  const pause = new Node('button'); pause.className = 'wall-pause'; pause.closest = (selector) => selector === '.wall-band' ? {} : null;
+  const docListeners = {};
   globalThis.document = { documentElement: html, body, activeElement: body, getElementById: (id) => ids.get(id) || null,
-    querySelector: (selector) => selector === '.search kbd' ? hint : ids.get(selector.slice(1)), createElement: (tag) => new Node(tag) };
+    querySelector: (selector) => selector === '.search kbd' ? hint : ids.get(selector.slice(1)), createElement: (tag) => new Node(tag),
+    querySelectorAll: (selector) => selector === '.wall-pause' ? [pause] : [], addEventListener(event, action) { docListeners[event] = action; } };
   for (const node of ids.values()) node.connect(true);
   globalThis.matchMedia = () => media;
   globalThis.localStorage = { getItem() { if (blocked) throw new Error('Blocked'); return stored; }, setItem(_, value) { if (blocked) throw new Error('Blocked'); stored = value; } };
-  return { ids, hint, html, media, summary, saved: () => stored };
+  return { ids, hint, html, media, summary, pause, docListeners, saved: () => stored };
 }
 
 test('motion, contrast and shortcut choices apply immediately and persist safely', () => {
@@ -60,6 +64,22 @@ test('motion, contrast and shortcut choices apply immediately and persist safely
   assert.equal(reloaded.ids.get('a11y-motion').checked, true);
   assert.equal(reloaded.ids.get('a11y-contrast').checked, true);
   assert.equal(reloaded.ids.get('a11y-shortcuts').checked, false);
+});
+
+test('the cover wall pause button persists with the other preferences and steps aside for reduced motion', () => {
+  const ui = setup(); initAccessibility();
+  assert.equal(ui.pause.hidden, false); assert.equal(ui.pause['aria-pressed'], 'false');
+  ui.docListeners.click({ target: { closest: (selector) => selector === '.wall-pause' ? ui.pause : null } });
+  assert.equal(ui.html['data-wall-paused'], ''); assert.equal(ui.pause['aria-pressed'], 'true');
+  assert.equal(ui.pause['aria-label'], 'Play cover wall');
+  assert.equal(JSON.parse(ui.saved()).wall, true);
+  // Changing another preference keeps the paused wall.
+  ui.ids.get('a11y-contrast').checked = true; ui.ids.get('a11y-contrast').listeners.change();
+  assert.equal(JSON.parse(ui.saved()).wall, true);
+  const reloaded = setup({ saved: ui.saved() }); initAccessibility();
+  assert.equal(reloaded.html['data-wall-paused'], '');
+  const still = setup({ systemMotion: true }); initAccessibility();
+  assert.equal(still.pause.hidden, true);
 });
 
 test('device reduced motion wins and follows later device preference changes', () => {

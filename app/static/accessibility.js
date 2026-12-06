@@ -4,8 +4,22 @@ export const accessibility = { shortcuts: true };
 function savedPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return { motion: saved?.motion === true, contrast: saved?.contrast === true, shortcuts: saved?.shortcuts !== false };
-  } catch { return { motion: false, contrast: false, shortcuts: true }; }
+    return { motion: saved?.motion === true, contrast: saved?.contrast === true, shortcuts: saved?.shortcuts !== false, wall: saved?.wall === true };
+  } catch { return { motion: false, contrast: false, shortcuts: true, wall: false }; }
+}
+
+// The small pause button on each cover wall band. Paused walls are saved with
+// the other accessibility preferences. With reduced motion on the walls are
+// already still, so the buttons step aside; a heading without a wall has none.
+export function paintWallPause() {
+  const root = document.documentElement; const paused = root.hasAttribute('data-wall-paused');
+  const still = root.hasAttribute('data-reduced-motion');
+  for (const control of document.querySelectorAll('.wall-pause')) {
+    control.hidden = still || !control.closest('.wall-band');
+    control.setAttribute('aria-pressed', String(paused));
+    const label = paused ? 'Play cover wall' : 'Pause cover wall';
+    control.setAttribute('aria-label', label); control.title = label;
+  }
 }
 
 export function initAccessibility() {
@@ -17,6 +31,8 @@ export function initAccessibility() {
     const motion = deviceMotion.matches || preferences.motion;
     document.documentElement.toggleAttribute('data-reduced-motion', motion);
     document.documentElement.toggleAttribute('data-high-contrast', preferences.contrast);
+    document.documentElement.toggleAttribute('data-wall-paused', preferences.wall);
+    paintWallPause();
     controls.motion.checked = motion; controls.motion.disabled = deviceMotion.matches;
     controls.contrast.checked = preferences.contrast; controls.shortcuts.checked = preferences.shortcuts;
     accessibility.shortcuts = preferences.shortcuts;
@@ -31,6 +47,12 @@ export function initAccessibility() {
   }
   for (const [name, control] of Object.entries(controls)) control.addEventListener('change', () => {
     preferences[name] = control.checked;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); } catch { /* The current page still uses the preference. */ }
+    apply();
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest?.('.wall-pause')) return;
+    preferences.wall = !preferences.wall;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); } catch { /* The current page still uses the preference. */ }
     apply();
   });

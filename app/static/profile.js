@@ -1,7 +1,13 @@
-import { $, el, button, cover, heroArt, timeLabel, emptyState, numbered, formError, aborted, loadingState } from './dom.js';
+import { $, el, button, cover, coverWall, heroArt, timeLabel, emptyState, numbered, formError, aborted, loadingState } from './dom.js';
 import { postCard, loadLikes, loadReposts, loadBookmarks, clampBodies, avatarFor, handleText, compactCount, badgeFor } from './post.js';
 import { limitedNote, profileHref, profileStats, REPORT_REASONS } from './social.js';
-import { focusHeading } from './accessibility.js';
+import { focusHeading, paintWallPause } from './accessibility.js';
+
+export function profileWallGames(data) {
+  if (data.limited) return [];
+  const games = [...(data.favorites || []), ...['playing', 'completed', 'want_to_play'].flatMap(status => data.room?.[status] || [])];
+  return [...new Map(games.filter(Boolean).map(game => [game.id, game])).values()].slice(0, 27);
+}
 
 // A "Report" text button that opens a small form under it: a reason, an
 // optional note, send. `type` is review, comment or user. Used on profiles,
@@ -52,8 +58,12 @@ export function authorLink(name, id, className = '') {
 export function createProfile(state, api, gameDialog, report) {
   const root = $('#profile');
   let requestId = 0;
+  const wallWatcher = globalThis.IntersectionObserver ? new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+  }) : null;
 
   async function open(id) {
+    wallWatcher?.disconnect();
     const request = ++requestId;
     const trigger = document.activeElement;
     root.setAttribute('aria-busy', 'true');
@@ -93,14 +103,28 @@ export function createProfile(state, api, gameDialog, report) {
     if (data.viewer.follows_you) who.append(el('p', 'helper', 'Follows you'));
     if (data.counts) who.append(statRow(data.counts));
     const banner = el('div', 'profile-banner'); banner.setAttribute('aria-hidden', 'true');
+    const games = profileWallGames(data);
+    let hasWall = false;
+    const fillBanner = () => {
+      if (games.length) {
+        banner.append(coverWall(games)); banner.classList.add('wall-band'); hasWall = true;
+      } else if (data.banner_game) banner.append(heroArt(data.banner_game));
+    };
     if (data.cover_url) {
       const image = el('img', 'profile-cover'); image.src = data.cover_url; image.alt = ''; image.referrerPolicy = 'no-referrer';
-      image.addEventListener('error', () => { image.remove(); if (data.banner_game) banner.append(heroArt(data.banner_game)); }, { once: true });
+      image.addEventListener('error', () => { image.remove(); fillBanner(); mountPause(); }, { once: true });
       banner.append(image);
-    } else if (data.banner_game) banner.append(heroArt(data.banner_game));
+    } else fillBanner();
+    function mountPause() {
+      if (!hasWall || head.querySelector('.wall-pause')) return;
+      head.classList.add('wall-band');
+      const pause = button('Ⅱ', 'wall-pause', () => {});
+      head.append(pause); wallWatcher?.observe(banner); paintWallPause();
+    }
     const top = el('div', 'profile-top'); top.append(avatarFor(data.display_name, data.id, 'avatar profile-avatar', data.avatar_url), actions(data));
     head.append(banner, top, who);
     root.replaceChildren(head);
+    mountPause();
     if (data.room) root.append(gameRoom(data));
     if (data.recent_reviews) root.append(data.viewer.is_self ? ownPosts(data) : recentReviews(data));
     // Who follows whom is shown to signed-in players only, as the server requires.
@@ -118,12 +142,17 @@ export function createProfile(state, api, gameDialog, report) {
     for (const [status, title] of [['playing', 'Playing now'], ['completed', 'Completed'], ['want_to_play', 'Want to play']]) {
       const shelf = el('div', 'room-shelf'); shelf.append(el('h3', '', title));
       const games = data.room[status] || [];
+      // An empty shelf is one line of text, not an empty shelf board.
+      if (!games.length) {
+        shelf.classList.add('is-empty');
+        shelf.append(el('p', 'helper shelf-empty', data.viewer.is_self ? 'Set a game’s status on its game page to fill this shelf.' : 'No games on this shelf yet.'));
+        section.append(shelf); continue;
+      }
       const row = el('div', 'room-games');
       for (const game of games) {
         const open = button('', 'room-game', () => gameDialog.open(game));
         open.append(cover(game), el('span', '', game.name)); row.append(open);
       }
-      if (!games.length) row.append(el('p', 'helper', data.viewer.is_self ? 'Set a game’s status on its game page to fill this shelf.' : 'No games on this shelf yet.'));
       shelf.append(row); section.append(shelf);
     }
     return section;

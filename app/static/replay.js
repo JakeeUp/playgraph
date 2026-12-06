@@ -18,28 +18,79 @@ export function cardLines(data, source, name) {
     'First synced totals are a baseline, not hours played this year.'];
 }
 
+// Game Journal palette and type for the shared card. Canvas cannot read CSS
+// variables from a detached element, so the values are repeated here.
+const CARD = { canvas: '#14110d', ink: '#f3ead8', ink2: '#b8aa94', muted: '#9a8b76', rule: '#7a6a54', accent: '#e08a3c', award: '#e8b54a',
+  display: 'Fraunces, Georgia, "Times New Roman", serif', body: '"Source Sans 3", "Segoe UI", system-ui, sans-serif' };
+
+async function cardFonts() {
+  if (!document.fonts?.load) return;
+  await Promise.all(['650 52px Fraunces', '650 112px Fraunces', '400 24px "Source Sans 3"', '600 24px "Source Sans 3"']
+    .map((font) => document.fonts.load(font).catch(() => null)));
+}
+
 async function saveCard(data, source, name) {
+  await cardFonts();
   const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 1040;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Your browser could not create the card.');
-  ctx.fillStyle = '#111b27'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#d4eb91'; ctx.font = 'bold 25px sans-serif'; ctx.fillText('PLAYGRAPH / YEAR IN REVIEW', 64, 70);
-  const fit = (text, width) => {
+  const lines = cardLines(data, source, name); const games = source.top_games.length; const hasGenres = (source.genres || []).length > 0;
+  const [title, store, period, total, earned, reviews] = lines;
+  const genres = hasGenres ? lines[6 + games] : null; const caveats = lines.slice(-2);
+  const left = 72; const right = canvas.width - 72; const width = right - left;
+  const font = (weight, size, family = CARD.body) => { ctx.font = `${weight} ${size}px ${family}`; };
+  const fit = (text, max) => {
     const chars = [...text];
-    while (chars.length && ctx.measureText(chars.join('')).width > width) chars.pop();
+    while (chars.length && ctx.measureText(chars.join('')).width > max) chars.pop();
     return chars.length < [...text].length ? chars.slice(0, -1).join('') + '…' : text;
   };
-  let y = 140;
-  cardLines(data, source, name).forEach((line, index) => {
-    if (index === 3) y += 28;
-    ctx.font = index === 0 ? 'bold 44px sans-serif' : index === 3 ? 'bold 60px sans-serif'
-      : index > 10 ? '20px sans-serif' : '25px sans-serif';
-    ctx.fillStyle = index === 3 ? '#d4eb91' : '#eef2f6';
-    ctx.fillText(fit(line, 1072), 64, y); y += index === 3 ? 74 : 47;
+  const dashed = (y, color = CARD.rule) => {
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke(); ctx.restore();
+  };
+  ctx.fillStyle = CARD.canvas; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Masthead: the mark, the wordmark, and the issue line on the right.
+  ctx.save(); ctx.translate(left + 14, 62); ctx.rotate(-8 * Math.PI / 180);
+  ctx.fillStyle = CARD.accent; ctx.fillRect(-14, -20, 28, 40);
+  ctx.strokeStyle = CARD.ink; ctx.lineWidth = 4; ctx.setLineDash([5, 3.5]);
+  ctx.beginPath(); ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = CARD.ink; font(650, 36, CARD.display); ctx.fillText('PlayGraph', left + 44, 75);
+  ctx.textAlign = 'right'; ctx.fillStyle = CARD.ink2; font(600, 20);
+  ctx.fillText(`YEAR IN REVIEW  ${data.year}`, right, 72); ctx.textAlign = 'left';
+  ctx.fillStyle = CARD.ink; ctx.fillRect(left, 102, width, 2);
+
+  // Title, store and period.
+  ctx.fillStyle = CARD.ink; font(650, 52, CARD.display); ctx.fillText(fit(title, width), left, 184);
+  ctx.fillStyle = CARD.accent; font(600, 24); ctx.fillText(store.toUpperCase(), left, 230);
+  const storeWidth = ctx.measureText(store.toUpperCase()).width;
+  ctx.fillStyle = CARD.ink2; font(400, 24); ctx.fillText(fit(period, width - storeWidth - 24), left + storeWidth + 24, 230);
+
+  // The headline number, with an ochre rule under it.
+  ctx.fillStyle = CARD.ink; font(650, 112, CARD.display); ctx.fillText(fit(total, width), left, 362);
+  ctx.fillStyle = CARD.accent; ctx.fillRect(left, 388, 96, 4);
+  ctx.fillStyle = CARD.ink; font(400, 26); ctx.fillText(fit(earned, width), left, 440);
+  ctx.fillText(fit(reviews, width), left, 478);
+
+  // Top games as a ruled list: rank, name, hours.
+  let y = 530;
+  if (games) { dashed(y); y += 50; }
+  source.top_games.forEach((row, index) => {
+    ctx.fillStyle = CARD.award; font(650, 30, CARD.display); ctx.fillText(String(index + 1), left, y);
+    const hoursText = `${hours(row.total_minutes)} h`;
+    ctx.textAlign = 'right'; ctx.fillStyle = CARD.ink2; font(600, 24); ctx.fillText(hoursText, right, y);
+    const hoursWidth = ctx.measureText(hoursText).width; ctx.textAlign = 'left';
+    ctx.fillStyle = CARD.ink; font(400, 26); ctx.fillText(fit(row.game.name, width - 56 - hoursWidth - 32), left + 56, y);
+    y += 48;
   });
-  ctx.font = '19px sans-serif'; ctx.fillStyle = '#c5ced9';
-  ctx.fillText(`Tracked since ${data.tracked_since?.slice(0, 10) || 'first sync'} | As of ${data.as_of.slice(0, 10)} UTC`, 64, 930);
-  ctx.fillText('An image you chose to share. Your replay page stays private.', 64, 975);
+  if (genres) { ctx.fillStyle = CARD.ink2; font(400, 24); ctx.fillText(fit(genres, width), left, y + 10); }
+
+  // Dashed receipt footer: the caveats, the dates and the privacy line.
+  dashed(862);
+  ctx.fillStyle = CARD.muted; font(400, 20);
+  caveats.forEach((line, index) => ctx.fillText(fit(line, width), left, 900 + index * 30));
+  ctx.fillText(fit(`Tracked since ${data.tracked_since?.slice(0, 10) || 'first sync'} | As of ${data.as_of.slice(0, 10)} UTC`, width), left, 970);
+  ctx.fillStyle = CARD.ink2; ctx.fillText('An image you chose to share. Your replay page stays private.', left, 1006);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Your browser could not save the card. Try again.');
   const url = URL.createObjectURL(blob); const link = document.createElement('a');

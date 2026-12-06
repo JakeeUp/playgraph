@@ -1,5 +1,5 @@
 import './accessibility.js';
-import { steamArt, storeArt } from './library.js';
+import { steamArt, storeArt, reviewReceipt } from './library.js';
 import { placeholderFor } from './covers.js';
 import { sendRequest, AUTH_HEADER } from './net.js';
 export const $ = (selector) => document.querySelector(selector);
@@ -139,18 +139,25 @@ const BACKDROP_GAMES = [
 ].map(([steam_appid, name]) => ({ steam_appid, name }));
 export const backdropGames = () => BACKDROP_GAMES.slice();
 
-export function coverWall(games, { rows = 3, perRow = 9 } = {}) {
+export function coverWall(games, { rows = 3, perRow = 9, minTrackPx } = {}) {
   const wall = el('div', 'cover-wall'); wall.setAttribute('aria-hidden', 'true');
   const pool = games.filter(Boolean); if (!pool.length) return wall;
+  // 150px cover plus 16px gap, matching the CSS defaults. Do not read computed styles.
+  const TILE = 166;
+  const viewport = globalThis.window?.innerWidth;
+  const fill = Number.isFinite(minTrackPx) ? minTrackPx
+    : (Number.isFinite(viewport) && viewport > 0 ? viewport * 2.2 : 0);
+  const uniqueCount = Math.max(perRow, fill > 0 ? Math.ceil(fill / TILE) : perRow);
   for (let row = 0; row < rows; row += 1) {
     const strip = el('div', 'wall-row'); const track = el('div', 'wall-track');
-    const picks = Array.from({ length: perRow }, (_, i) => pool[(row * perRow + i * (rows + 1) + row) % pool.length]);
-    for (const game of [...picks, ...picks]) { const art = cover(game); art.classList.add('wall-cover'); track.append(art); }
+    const picks = Array.from({ length: uniqueCount }, (_, i) => pool[(row * perRow + i * (rows + 1) + row) % pool.length]);
+    // Wall covers load eagerly so they do not pop in mid drift; decoding stays async.
+    for (const game of [...picks, ...picks]) { const art = cover(game, { eager: true }); art.classList.add('wall-cover'); track.append(art); }
     strip.append(track); wall.append(strip);
   }
   return wall;
 }
-export function cover(game) {
+export function cover(game, { eager = false } = {}) {
   const frame = el('span', 'cover'); frame.setAttribute('aria-hidden', 'true'); frame.append(placeholder(game));
   // Games from other stores have no Steam art. They use IGDB's cover, then
   // Sony's own image, then the title placeholder. The demo's synthetic Steam
@@ -160,7 +167,7 @@ export function cover(game) {
   const img = el('img');
   // loading is set before src: Firefox ignores lazy loading set after src.
   img.alt = `${game.name} cover art`; img.width = 600; img.height = 900;
-  img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+  img.loading = eager ? 'eager' : 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
   if (other) {
     img.src = other; img.addEventListener('error', () => img.remove());
     frame.append(img); return frame;
@@ -223,6 +230,14 @@ export function hoursBar(context) {
   const track = el('span', 'hours-track'); track.setAttribute('aria-hidden', 'true');
   const fill = el('span', 'hours-fill'); fill.style.setProperty('--fraction', String(context.fraction)); track.append(fill);
   row.append(track, numbered('span', 'hours-label', context.label)); return row;
+}
+// The dashed receipt at the foot of every review sheet: the stamp with what
+// was verified at posting, then the hours bar beside it when there is one. A
+// written review with no verified play data gets a quiet label instead.
+export function receipt(review, context = null) {
+  const line = el('div', 'review-proof'); const text = reviewReceipt(review);
+  if (!text) { line.classList.add('is-written'); line.append(el('span', 'receipt-written', 'Written review')); return line; }
+  line.append(stamp(text)); if (context) line.append(hoursBar(context)); return line;
 }
 
 // Cover-shaped placeholders with the same footprint as real cards, so the grid

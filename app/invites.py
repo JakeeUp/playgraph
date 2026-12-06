@@ -90,7 +90,7 @@ _PAGE = """<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0D1117">
+  <meta name="theme-color" content="#14110d">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <meta property="og:type" content="website">

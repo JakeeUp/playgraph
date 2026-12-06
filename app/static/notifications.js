@@ -1,5 +1,6 @@
-import { $, el, button, timeLabel, loadingState, emptyState, aborted } from './dom.js';
+import { $, el, button, cover, timeLabel, loadingState, emptyState, aborted } from './dom.js';
 import { notificationText, profileHref } from './social.js';
+import { avatarFor } from './post.js';
 
 export function createNotifications(state, api, gameDialog, report) {
   let timer = null; let epoch = 0; let loading = false; let loaded = false; let latest = 0; let offset = 0;
@@ -19,7 +20,16 @@ export function createNotifications(state, api, gameDialog, report) {
     }
     const time = el('time', 'helper', timeLabel(item.created_at)); time.dateTime = item.created_at;
     if (item.unread_count) entry.append(el('span', 'sr-only', 'Unread. '));
-    entry.append(link, time); return entry;
+    // The newest actor's face, and the game's cover when the notification names
+    // a game that has art. Both are decoration; the link text says it all.
+    const actor = item.actors?.[0];
+    if (actor) entry.append(avatarFor(actor.display_name, actor.id, 'avatar notification-avatar', actor.avatar_url || null));
+    const text = el('div', 'notification-text'); text.append(link, time); entry.append(text);
+    const game = item.game;
+    if (game && (game.steam_appid != null || game.cover_url)) {
+      const art = cover(game); art.classList.add('notification-cover'); entry.append(art);
+    }
+    return entry;
   }
   async function load(more = false) {
     if (loading || !state.user) return;
