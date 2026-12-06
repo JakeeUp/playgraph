@@ -29,7 +29,8 @@ from app.database import get_db
 from app.deps import get_current_user, get_optional_user
 from app import handles, notifications
 from app.models import (MAX_FAVORITES, PLAY_STATUSES, QUOTE_MAX, Block, Bookmark, Comment, Favorite, Follow, Game, ProfileImage,
-                        GameStatus, Notification, Report, Repost, Review, ReviewLike, User, utcnow)
+                        GameStatus, LinkedAccount, Notification, Platform, PlaytimeSnapshot, Report, Repost, Review,
+                        ReviewLike, SnapshotSource, User, utcnow)
 from app.routers.feed import _anchor, _items, _query, _utc, repost_card
 from app.routers.parameters import MAX_OFFSET, MAX_RESOURCE_ID, ResourceId
 from app.schemas import (FavoritesUpdate, GameOut, ProfileUpdate, ReportCreate, ReportResolve, RepostCreate,
@@ -193,6 +194,29 @@ def _counts(db: Session, user_id: int) -> dict:
     }
 
 
+def _steam_perfect(db: Session, user_id: int, game_ids: set[int]) -> list[int]:
+    """The shown games whose newest Steam sync has every achievement unlocked.
+
+    Steam only, and only while a Steam account is still linked, the same rule
+    the verified hour badges follow. Only games already on the profile are
+    checked, so nothing else from the private library leaves it.
+    """
+    linked = db.query(LinkedAccount.id).filter_by(user_id=user_id, platform=Platform.steam).first()
+    if not game_ids or linked is None:
+        return []
+    ranked = (db.query(PlaytimeSnapshot.game_id, PlaytimeSnapshot.achievements_unlocked, PlaytimeSnapshot.achievements_total,
+                       func.row_number().over(partition_by=PlaytimeSnapshot.game_id,
+                                              order_by=(PlaytimeSnapshot.captured_at.desc(), PlaytimeSnapshot.id.desc())).label("position"))
+              .filter(PlaytimeSnapshot.user_id == user_id, PlaytimeSnapshot.source == SnapshotSource.steam.value,
+                      PlaytimeSnapshot.game_id.in_(game_ids))
+              .subquery())
+    rows = (db.query(ranked.c.game_id)
+            .filter(ranked.c.position == 1, ranked.c.achievements_total > 0,
+                    ranked.c.achievements_unlocked >= ranked.c.achievements_total)
+            .order_by(ranked.c.game_id).all())
+    return [row.game_id for row in rows]
+
+
 def _profile(db: Session, viewer: User | None, target: User) -> dict:
     level = _access(db, viewer, target)
     signed_in = viewer is not None and level != "owner"
@@ -231,6 +255,9 @@ def _profile(db: Session, viewer: User | None, target: User) -> dict:
         pinned = (db.query(Favorite).join(Game, Game.id == Favorite.game_id)
                   .filter(Favorite.user_id == target.id, Game.excluded.is_(False)).order_by(Favorite.position).all())
         body["favorites"] = [GameOut.model_validate(row.game) for row in pinned]
+        # A graded case for each shown game finished to 100% on Steam.
+        shown = {row.game_id for row in pinned} | {game.id for shelf in body["room"].values() for game in shelf}
+        body["steam_perfect"] = _steam_perfect(db, target.id, shown)
         # The header art: the game of their most verified review, else their crowned favorite.
         top = (db.query(Review).join(Review.game).filter(Game.excluded.is_(False), Review.user_id == target.id, Review.verified_playtime_minutes.isnot(None))
                .order_by(Review.verified_playtime_minutes.desc(), Review.id).first())

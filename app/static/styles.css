@@ -552,6 +552,50 @@ select option { background:var(--surface); color:var(--ink); }
   :is(.game-grid.case-shelf:not(.game-list), .favorite-open, .room-game) .cover { transform:none; }
 }
 html[data-reduced-motion] :is(.game-grid.case-shelf:not(.game-list), .favorite-open, .room-game) .cover { transform:none; }
+
+/* Graded case: a game finished to 100% on Steam. Thick clear acrylic around
+   the cover with a gold foil label on top, like a graded card. The words are
+   our own: the grade is the real achievement share, nothing else. */
+.cover.graded { --grade-label:30px; --grade-rim:6px; overflow:visible; }
+.cover.graded > .grade-shell {
+  position:absolute; z-index:2; pointer-events:none;
+  inset:calc(-1 * (var(--grade-label) + var(--grade-rim) * 2)) calc(-1 * var(--grade-rim)) calc(-1 * var(--grade-rim));
+  border-radius:6px; border:1px solid rgb(255 255 255 / .5);
+  background:linear-gradient(125deg, rgb(255 255 255 / .26) 0%, rgb(255 255 255 / 0) 24%,
+    rgb(255 255 255 / 0) 64%, rgb(255 255 255 / .14) 80%, rgb(255 255 255 / 0) 100%), rgb(222 230 226 / .08);
+  box-shadow:inset 0 0 0 2px rgb(255 255 255 / .07), 0 0 24px -6px rgb(240 178 80 / .7), 0 18px 24px -14px rgb(0 0 0 / .85);
+  transform:translateZ(1px);
+}
+.cover.graded > .grade-label {
+  position:absolute; z-index:3; left:0; right:0; bottom:calc(100% + var(--grade-rim)); height:var(--grade-label);
+  display:flex; align-items:center; gap:6px; padding:0 7px; overflow:hidden; border-radius:3px;
+  color:#1d160b; line-height:1; white-space:nowrap; transform:translateZ(1.5px);
+  background:linear-gradient(110deg, #b9782a 0%, #f1cf82 20%, #fff3cc 32%, #e6b35a 46%, #c3852f 66%, #f3d48a 100%) 0 0 / 220% 100%;
+  box-shadow:inset 0 0 0 1px rgb(255 255 255 / .4), inset 0 -2px 0 rgb(0 0 0 / .18);
+}
+.grade-score { font-family:var(--font-display); font-size:calc(var(--grade-label) * .56); font-weight:750; letter-spacing:-.03em; }
+.grade-words {
+  display:flex; flex-direction:column; gap:2px; min-width:0; margin-left:auto; text-align:right;
+  font-size:calc(var(--grade-label) * .3); font-weight:800; font-variant-caps:all-small-caps; letter-spacing:.07em;
+}
+.grade-words strong { font-size:calc(var(--grade-label) * .38); font-weight:800; }
+/* The foil catches the light when you reach for the case. */
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :is(button, a):hover > .cover.graded > .grade-label, :is(button, a):focus-visible > .cover.graded > .grade-label {
+    animation:grade-foil 1.4s var(--ease) both;
+  }
+}
+@keyframes grade-foil { to { background-position:100% 0; } }
+html[data-reduced-motion] .cover.graded > .grade-label { animation:none; }
+/* Library covers are smaller: a slimmer label, and room above the first row. */
+.game-grid.case-shelf:not(.game-list):has(.graded) { padding-top:calc(var(--s-5) + 24px); row-gap:calc(var(--s-6) + 40px); }
+.game-grid .cover.graded { --grade-label:24px; --grade-rim:5px; }
+/* List rows use small thumbnails; the caption already says 100%. */
+.game-list .cover.graded > :is(.grade-label, .grade-shell) { display:none; }
+@media (max-width:600px) {
+  .game-grid .cover.graded { --grade-label:20px; --grade-rim:4px; }
+  .game-grid .cover.graded .grade-words span { display:none; }
+}
 /* A tag in the lower corner of a cover, clear of the title: "New", or a
    gold 100% / Platinum. */
 .cover-badge {

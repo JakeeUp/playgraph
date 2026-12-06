@@ -1,6 +1,6 @@
 import { genresFor, hours, integer, achievementPercent, selectLibrary, summarize, genreBreakdown,
   splitBySource, playStationSummary, playtimeLabel, plural, hoursContext } from './library.js';
-import { $, el, button, steamLink, demo, cover, coverWall, backdropGames, aborted, numbered, setNumbers, timeLabel, skeletonGrid, emptyState,
+import { $, el, button, steamLink, demo, cover, coverWall, gradeCase, PERFECT_TEXT, backdropGames, aborted, numbered, setNumbers, timeLabel, skeletonGrid, emptyState,
   receipt, hoursBar, loadingState } from './dom.js';
 import { starDisplay } from './rating.js';
 import { createGameDialog } from './game-detail.js';
@@ -413,8 +413,11 @@ function renderCollection() {
   if (own) { renderFilterCounts(shelf); renderStatusFilter(); }
   for (const entry of visible) {
     const game = entry.game; const card = el('article', 'game-card'); const open = button('', '', () => gameDialog.open(game));
-    const art = cover(game); const badge = own && coverBadge(entry); if (badge) art.append(badge);
+    const art = cover(game); const graded = own && steamPerfect(entry);
+    const badge = own && !graded && coverBadge(entry); if (badge) art.append(badge);
+    if (graded) gradeCase(art);
     open.append(art, el('h3', 'game-name', game.name), numbered('span', 'game-meta', caption(entry, own, shelf)));
+    if (graded) open.append(el('span', 'sr-only', `, ${PERFECT_TEXT}`));
     card.append(open); grid.append(card);
   }
   if (!visible.length) {
@@ -453,6 +456,10 @@ function renderStatusFilter() {
 // A small tag in the corner of a cover on your own shelf: a gold 100% or
 // platinum, or "New" for a game not started yet. The same facts are in the
 // caption and the button label, so the tag stays out of the reading order.
+// Every Steam achievement unlocked on the newest sync. PlayStation keeps its Platinum tag.
+function steamPerfect(entry) {
+  return entry.source === 'steam' && !entry.manual && achievementPercent(entry) === 100;
+}
 function coverBadge(entry) {
   const platinum = entry.source === 'psn' && entry.trophies?.earned.platinum > 0;
   const label = platinum ? 'Platinum' : achievementPercent(entry) === 100 ? '100%' : entry.playtime_minutes === 0 ? 'New' : null;
