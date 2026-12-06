@@ -37,7 +37,9 @@ BANNER = ('<section class="demo-banner" aria-label="Interactive demo notice"><di
           '<a href="https://github.com/JakeeUp/playgraph">Source on GitHub</a></span></div></section>')
 
 # The app is served from the domain root; the demo is not. Absolute links become relative ones.
-HTML_RULES = [('="/assets/', '="assets/'), ('href="/app"', 'href="./"'), ('href="/account"', 'href="account.html"')]
+# Links to the demo itself point at the demo's own front page.
+HTML_RULES = [('="/assets/', '="assets/'), ('href="/app"', 'href="./"'), ('href="/account"', 'href="account.html"'),
+              ('href="/mocktest/"', 'href="./"')]
 CSS_RULES = [('url("/assets/', 'url("')]  # stylesheets sit in assets/, next to fonts/
 JS_RULES = [("`${location.origin}/app#", "`${location.href.split('#')[0]}#"), ("`/app#", "`#"),
             ("'/account'", "'account.html'"), ("'/app'", "'./'")]

@@ -8,7 +8,7 @@
 dialog {
   border:1px solid var(--rule-strong); border-radius:var(--radius-cover); padding:0;
   background:var(--surface); color:var(--ink-2); box-shadow:var(--shadow-pop);
-  width:min(1100px,calc(100vw - var(--s-7))); max-height:90vh; overflow:auto; scroll-padding-block:64px 20px;
+  width:min(1100px,calc(100vw - var(--s-7))); max-height:90vh; max-height:90dvh; overflow:auto; scroll-padding-block:64px 20px;
 }
 dialog::backdrop { background:var(--scrim); }
 /* While a game is open the page behind it stays put. The wheel scrolls the
@@ -247,7 +247,7 @@ textarea:focus-visible, input[type="text"]:focus-visible { border-color:var(--ac
 .comment > .review-date { margin-left:var(--s-2); }
 .comment p { margin-top:2px; color:var(--ink-2); }
 
-@media (max-width:860px) {
+@media (max-width:860px), (horizontal-viewport-segments:2) {
   dialog { width:calc(100vw - var(--s-6)); }
   .detail-banner { height:230px; }
   .game-profile { grid-template-columns:180px minmax(0,1fr); gap:var(--s-5); padding:0 var(--s-5) var(--s-6); }
@@ -258,7 +258,7 @@ textarea:focus-visible, input[type="text"]:focus-visible { border-color:var(--ac
   .review-by { align-items:center; }
   .review-by > div { flex-direction:row; align-items:baseline; gap:var(--s-2); flex-wrap:wrap; }
 }
-@media (max-width:600px) {
+@media (max-width:600px), (horizontal-viewport-segments:2) {
   dialog { width:calc(100vw - var(--s-4)); max-height:94dvh; }
   .detail-banner { height:180px; }
   .game-profile { grid-template-columns:minmax(0,1fr); gap:var(--s-5); padding:0 var(--s-4) var(--s-5); }

@@ -69,11 +69,23 @@ def test_a_plain_checkout_has_no_mocktest(tmp_path):
     assert TestClient(app).get("/mocktest/").status_code == 404
 
 
-def test_nothing_on_the_real_site_links_to_it():
-    for page in ("index.html", "account.html", "404.html"):
+def test_the_real_site_links_its_demo_buttons_here_and_nowhere_else():
+    # The demo buttons open this copy, built from the same image as the live
+    # site, so they always show the current design. The GitHub Pages copy is
+    # built from main and can lag behind. Search engines still skip it.
+    index = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert index.count('href="/mocktest/"') == 2 and "jakeeup.github.io/playgraph" not in index
+    assert '<a href="/mocktest/" class="button secondary large">Try the demo</a>' in index
+    for page in ("account.html", "404.html"):
         assert "mocktest" not in (ROOT / "app" / "static" / page).read_text(encoding="utf-8")
     for script in (ROOT / "app" / "static").glob("*.js"):
         assert "mocktest" not in script.read_text(encoding="utf-8"), script.name
+
+
+def test_inside_the_demo_its_own_links_stay_in_the_demo(built):
+    page = (built / "index.html").read_text(encoding="utf-8")
+    assert "/mocktest/" not in page.replace('<base href="/mocktest/">', "")
+    assert '<a href="./" class="button secondary large">Try the demo</a>' in page
 
 
 def test_the_image_builds_it():

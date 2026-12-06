@@ -855,6 +855,95 @@ html[data-reduced-motion] :is(.game-grid.case-shelf:not(.game-list), .favorite-o
   .topbar-inner > .brand .brand-mark { display:none; }
 }
 
+/* ============================ FOLDABLES AND SMALL SCREENS ============================ */
+
+/* Unfolded foldables, small tablets and big phones held sideways fall between
+   the tab bar and the full desktop header. Keep the header on one row there:
+   drop the issue line and fold search into an icon that opens on focus. */
+@media (min-width:861px) and (max-width:1079px) {
+  .topbar-inner { gap:var(--s-4); }
+  .masthead-issue { display:none; }
+  .search { flex:0 0 var(--control-h); justify-content:center; padding:0; margin-left:auto; cursor:pointer; }
+  .search input { flex:0 0 0; }
+  .search kbd { display:none; }
+  .search:focus-within { flex:1 0 100%; order:10; justify-content:flex-start; padding:0 var(--s-3); }
+  .search:focus-within input { flex:1 1 auto; }
+  .topbar .notification-bell { margin-left:0; }
+}
+
+/* Small phones (SE, compact Android) keep one header row by tightening the
+   gaps. Every control is still 44px wide. */
+@media (max-width:379px) {
+  :root { --gutter:12px; }
+  .topbar-inner { gap:var(--s-1); }
+}
+
+/* Fold cover screens are 344px wide or less. Sign out leaves the header and
+   stays on the account page, one tap behind the avatar's Edit profile. */
+@media (max-width:352px) {
+  .topbar .signout { display:none; }
+}
+@media (max-width:300px) {
+  :root { --gutter:8px; }
+  .topbar-inner > .brand { font-size:var(--fs-16); }
+}
+
+/* Phones and fold covers held sideways have about 350px of height. A sticky
+   header plus the tab bar took a third of it, so the header scrolls away, the
+   tab bar slims down and the page heroes stop eating the screen. */
+@media (orientation:landscape) and (max-height:500px) {
+  .topbar { position:relative; }
+  html { scroll-padding-block:16px 64px; }
+  .tabbar .nav-item { height:44px; flex-direction:row; gap:6px; }
+  .workspace > main > .site-footer { padding-bottom:calc(var(--s-7) + 44px + env(safe-area-inset-bottom,0px)); }
+  .page-heading.has-hero { padding-top:var(--s-7); }
+  .page-heading.has-hero h1 { font-size:var(--text-h1); }
+  .welcome-hero { padding-top:var(--s-6); }
+}
+
+/* Notches and rounded corners. The page asks for the full screen
+   (viewport-fit=cover), so keep content and the tab bar clear of the cutout
+   when the phone is sideways and of the home bar at the bottom. */
+body { padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px); }
+.tabbar { padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px); }
+.shell { min-height:100dvh; }
+.workspace > main { min-height:calc(100dvh - var(--header-h)); }
+
+/* Dual-screen devices (Surface Duo, foldables reporting a hinge). Nothing
+   useful should sit under the hinge: the feed takes the left screen and its
+   rail the right one. The extra class beats social.css, which loads later. */
+@media (horizontal-viewport-segments:2) {
+  .workspace .feed-layout {
+    grid-template-columns:calc(env(viewport-segment-right 0 0) - var(--gutter) * 2) minmax(0,1fr);
+    column-gap:calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + var(--gutter) * 2);
+  }
+  .masthead-issue { display:none; }
+  .topnav { gap:var(--s-4); }
+  /* Header: name and nav fill the left screen, search and account the right. */
+  .topbar-inner {
+    display:grid; max-width:none; column-gap:0;
+    grid-template-columns:calc(env(viewport-segment-right 0 0) - var(--gutter))
+      calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) minmax(0,1fr) auto auto auto;
+  }
+  .topbar-inner > * { grid-row:1; }
+  .topbar-inner > .brand { grid-column:1; justify-self:start; }
+  .topbar-inner > .topnav { grid-column:1; justify-self:end; margin-right:var(--s-4); }
+  .topbar-inner > .search { grid-column:3; margin-left:var(--gutter); }
+  .topbar-inner > .notification-bell { grid-column:4; margin-left:var(--s-4); }
+  .topbar-inner > .account { grid-column:5; margin-left:var(--s-4); }
+  .topbar-inner > .accessibility-open { grid-column:6; margin-left:var(--s-4); }
+  /* A game opens on the right screen beside the list that opened it. */
+  html dialog {
+    width:calc(env(viewport-segment-width 1 0) - var(--s-5));
+    margin-inline:calc(env(viewport-segment-left 1 0) + var(--s-3)) var(--s-3);
+  }
+}
+/* Folded like a laptop: keep dialogs on the top screen. html beats
+   details.css, which loads later. */
+@media (vertical-viewport-segments:2) {
+  html dialog { margin-top:var(--s-3); max-height:calc(env(viewport-segment-bottom 0 0) - var(--s-5)); }
+}
+
 /* Touch screens: every control reaches 44px. */
 @media (pointer:coarse) {
   :root { --control-h:44px; }
