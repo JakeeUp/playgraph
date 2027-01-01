@@ -20,9 +20,6 @@ The showcase and the demo are the real front end running on sample data in your
 browser, so click around, rate things and write reviews. Nothing you do there is
 saved or sent anywhere. Sign-in, Steam sync and the news feed are stand-ins.
 
-> PlayGraph lives at playgraph.games. Old playgraph-beta.fly.dev links
-> redirect there.
-
 I'm building it around that idea: a place to keep your games and reviews
 together, with your play history alongside them.
 
@@ -32,7 +29,7 @@ together, with your play history alongside them.
 
 - Steam sign-in, plus PlayGraph accounts through Clerk
 - Full library sync in the background, including achievements
-- PlayStation trophies and PS4/PS5 hours from your public PSN profile, kept on their own shelf
+- PlayStation trophies and PS4/PS5 hours from your public PSN profile, kept on their own shelf (only tested with mock data so far, not real accounts)
 - Cover art, summaries, release dates and platforms from IGDB
 - Playtime by genre, with apps like Wallpaper Engine kept out of your game stats
 - Drag half-star ratings, plus verified hours and achievements when available
@@ -113,8 +110,8 @@ throughput. Signed-in traffic and hosted performance still need measurement.
 
 ## Stack
 
-FastAPI, SQLAlchemy 2, Alembic, and arq on Redis. SQLite locally; Postgres is the
-planned deployment database. The frontend is plain ES modules served by FastAPI,
+FastAPI, SQLAlchemy 2, Alembic, and arq on Redis. The beta runs on SQLite, and
+the tests also run on Postgres. The frontend is plain ES modules served by FastAPI,
 with no build step.
 
 ## Run it locally
@@ -292,11 +289,11 @@ Postgres and Redis: browse the public catalog, search, then open a game.
 ## Status
 
 Personal project, actively being built. It runs as an invite-only private
-beta on Fly.io, with daily encrypted off-site backups. The public catalog is
+beta, with daily encrypted off-site backups. The public catalog is
 being imported from IGDB in the background.
 
 Next up is real-account acceptance on the beta (Steam sign-in and sync,
-privacy and blocks, a real phone), an official domain, and then opening
+privacy and blocks, a real phone), and then opening
 sign-up more widely.
 
 No license yet, so all rights reserved for now.
